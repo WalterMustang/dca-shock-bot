@@ -1108,7 +1108,8 @@ function sendCompare(ctx, userId, etf1, etf2) {
 
   const cur = userState.get(userId) || clampParams({});
   const years = cur.years || 10;
-  const amount = cur.weeklyAmount || 100;
+  const amount = Number.isFinite(cur.weeklyAmount) ? cur.weeklyAmount : DEFAULTS.weeklyAmount;
+  const cadence = cur.frequency === "monthly" ? "month" : "week";
   const curr = cur.currency || "usd";
 
   const sim1 = simulateDCA({ ...cur, annualReturnPct: preset1.annualReturnPct, annualFeePct: preset1.annualFeePct, shockPct: preset1.typicalShock, shockYear: 3 });
@@ -1122,7 +1123,7 @@ function sendCompare(ctx, userId, etf1, etf2) {
 
   const msg =
     `⚖️ <b>${escHtml(`Compare: ${preset1.name} vs ${preset2.name}`)}</b>\n` +
-    escHtml(`${formatMoney(amount, curr)}/week for ${years} years`) + `\n\n` +
+    escHtml(`${formatMoney(amount, curr)}/${cadence} for ${years} years`) + `\n\n` +
     `<b>${escHtml(preset1.name)}</b> ${escHtml(`(${preset1.annualReturnPct}% return)`)}\n` +
     escHtml(`Final: ${formatMoney(sim1.finalValue, curr)} | ROI: ${roi1}%`) + `\n` +
     escHtml(`Drawdown: ${sim1.maxDrawdownPct.toFixed(1)}%`) + `\n\n` +
@@ -1850,6 +1851,7 @@ module.exports = {
   // Goal calculator
   computeGoal,
   sendGoal,
+  sendCompare,
   simCallbackData,
 
   // Financial calculations

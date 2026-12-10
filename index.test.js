@@ -30,6 +30,7 @@ const {
   floodState,
   computeGoal,
   sendGoal,
+  sendCompare,
   simCallbackData,
   normalizeMixAllocations,
   resolveBotToken,
@@ -476,6 +477,23 @@ test("parseCompareCommand parses scenario compare", () => {
   assert.strictEqual(result.left.years, 10);
   assert.strictEqual(result.left.annualReturnPct, 8);
   assert.strictEqual(result.right.annualReturnPct, 12);
+});
+
+test("sendCompare reports the selected amount and cadence, preserving zero contributions", () => {
+  const userId = 987654321;
+  const messages = [];
+  const ctx = { reply: (message) => { messages.push(message); return message; } };
+
+  userState.set(userId, { weeklyAmount: 0, years: 10, frequency: "weekly", currency: "usd" });
+  sendCompare(ctx, userId, "voo", "qqq");
+  assert(messages[0].includes("$0/week for 10 years"));
+
+  messages.length = 0;
+  userState.set(userId, { weeklyAmount: 100, years: 10, frequency: "monthly", currency: "chf" });
+  sendCompare(ctx, userId, "voo", "qqq");
+  assert(messages[0].includes("CHF 100/month for 10 years"));
+
+  userState.delete(userId);
 });
 
 test("parseCompareCommand rejects invalid syntax", () => {
