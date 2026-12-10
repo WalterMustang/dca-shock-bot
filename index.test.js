@@ -32,6 +32,7 @@ const {
   sendGoal,
   sendCompare,
   simCallbackData,
+  adjustMixAmount,
   normalizeMixAllocations,
   resolveBotToken,
   redactSecrets,
@@ -669,6 +670,27 @@ test("formatMixMessage escapes dynamic mix labels and money values", () => {
   assert(msg.includes("60% &lt;VOO&gt; &amp; 40% BND"));
   assert(msg.includes("$&lt;100 &amp; 200&gt;"));
   assert(!msg.includes("$<100 & 200>"));
+});
+
+test("formatMixMessage shows a zero contribution instead of the default", () => {
+  const mixState = {
+    mixName: "60% VOO + 40% BND",
+    blendedReturn: 7,
+    blendedFee: 0.03,
+    blendedShock: -25,
+    roi: "0.0",
+    sim: { contributed: 0, finalValue: 0, gains: 0, maxDrawdownPct: 0 }
+  };
+  const msg = formattingModule.formatMixMessage(mixState, { years: 10, weeklyAmount: 0, currency: "usd" }, { escHtml, formatMoney });
+
+  assert(msg.includes("Simulation (10 years, $0/wk):"), msg);
+});
+
+test("adjustMixAmount keeps zero as a real amount and still clamps at zero", () => {
+  assert.strictEqual(adjustMixAmount(0, 50), 50);
+  assert.strictEqual(adjustMixAmount(0, -50), 0);
+  assert.strictEqual(adjustMixAmount(100, 50), 150);
+  assert.strictEqual(adjustMixAmount(undefined, 50), 150);
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

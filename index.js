@@ -1699,6 +1699,12 @@ bot.action(/^mix:(\d+)(\w+)-(\d+)(\w+)(?:-(\d+)(\w+))?$/, async (ctx) => {
 });
 
 // Mix amount/years adjustment handlers
+/** The mix contribution after an amount button: 0 stays a real amount, only a missing one starts from the default. */
+function adjustMixAmount(currentAmount, delta) {
+  const base = Number.isFinite(currentAmount) ? currentAmount : DEFAULTS.weeklyAmount;
+  return clamp(base + delta, LIMITS.weeklyAmount.min, LIMITS.weeklyAmount.max);
+}
+
 bot.action(/^mix:amt:([+-]\d+):(.+)$/, async (ctx) => {
   const userId = ctx.from?.id;
   if (!userId) return;
@@ -1709,7 +1715,7 @@ bot.action(/^mix:amt:([+-]\d+):(.+)$/, async (ctx) => {
   const mixShort = ctx.match[2];
 
   const cur = userState.get(userId) || clampParams({});
-  const newAmount = clamp((cur.weeklyAmount || 100) + delta, LIMITS.weeklyAmount.min, LIMITS.weeklyAmount.max);
+  const newAmount = adjustMixAmount(cur.weeklyAmount, delta);
   userState.set(userId, { ...cur, weeklyAmount: newAmount });
 
   const allocationsAmt = parseMixShortAllocations(mixShort);
@@ -1851,6 +1857,7 @@ module.exports = {
   sendGoal,
   sendCompare,
   simCallbackData,
+  adjustMixAmount,
 
   // Financial calculations
   weeklyRateFromAnnual,
