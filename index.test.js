@@ -449,6 +449,27 @@ test("parseDcaCommand parses complex command", () => {
   assert.strictEqual(result.shockYear, 5);
 });
 
+test("shared DCA commands round-trip weekly and monthly simulations", () => {
+  for (const frequency of ["weekly", "monthly"]) {
+    const original = clampParams({
+      weeklyAmount: 100, years: 10, annualReturnPct: 8,
+      annualFeePct: 0.2, shockPct: -30, shockYear: 3, frequency
+    });
+    const command = parsingModule.buildDcaCommand(original);
+    const replayed = parseDcaCommand(command);
+
+    assert.strictEqual(replayed.weeklyAmount, original.weeklyAmount);
+    assert.strictEqual(replayed.years, original.years);
+    assert.strictEqual(replayed.annualReturnPct, original.annualReturnPct);
+    assert.strictEqual(replayed.annualFeePct, original.annualFeePct);
+    assert.strictEqual(replayed.shockPct, original.shockPct);
+    assert.strictEqual(replayed.shockYear, original.shockYear);
+    assert.strictEqual(replayed.frequency, original.frequency);
+  }
+
+  assert.strictEqual(parseDcaCommand("/dca 100 10 8").frequency, "weekly");
+});
+
 test("parseDcaCommand uses defaults for missing params", () => {
   const result = parseDcaCommand("/dca");
   assert.strictEqual(result.weeklyAmount, DEFAULTS.weeklyAmount);

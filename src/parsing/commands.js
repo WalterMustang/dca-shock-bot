@@ -6,6 +6,7 @@ function parseDcaCommand(text, deps) {
   let years = DEFAULTS.years;
   let annualReturnPct = DEFAULTS.annualReturnPct;
   let annualFeePct = DEFAULTS.annualFeePct;
+  let frequency = DEFAULTS.frequency;
 
   let shockPct = null;
   let shockYear = null;
@@ -16,6 +17,11 @@ function parseDcaCommand(text, deps) {
 
   for (let i = 4; i < parts.length; i++) {
     const p = parts[i] && parts[i].toLowerCase();
+
+    if (p === "monthly" || p === "weekly") {
+      frequency = p;
+      continue;
+    }
 
     if (p === "fee" && i + 1 < parts.length) {
       annualFeePct = toNum(parts[i + 1], 0);
@@ -36,7 +42,15 @@ function parseDcaCommand(text, deps) {
     }
   }
 
-  return clampParams({ weeklyAmount, years, annualReturnPct, annualFeePct, shockPct, shockYear });
+  return clampParams({ weeklyAmount, years, annualReturnPct, annualFeePct, frequency, shockPct, shockYear });
+}
+
+function buildDcaCommand(params) {
+  const p = params || {};
+  const frequencyPart = p.frequency === "monthly" ? " monthly" : p.frequency === "weekly" ? " weekly" : "";
+  const feePart = p.annualFeePct > 0 ? ` fee ${p.annualFeePct}` : "";
+  const shockPart = p.shockPct !== null && p.shockYear !== null ? ` shock ${p.shockPct} at ${p.shockYear}` : "";
+  return `/dca ${p.weeklyAmount} ${p.years} ${p.annualReturnPct}${frequencyPart}${feePart}${shockPart}`;
 }
 
 function parseCompareCommand(text, deps) {
@@ -180,6 +194,7 @@ module.exports = {
   hasOwnKey,
   normalizeMixAllocations,
   parseDcaCommand,
+  buildDcaCommand,
   parseCompareCommand,
   parseMixShortAllocations,
   buildMixSimulationState

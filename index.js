@@ -1541,9 +1541,7 @@ bot.action("share", async (ctx) => {
   const roi = sim.contributed > 0 ? ((sim.gains / sim.contributed) * 100).toFixed(1) : "0.0";
   const curr = cur.currency || "usd";
 
-  const feePart = cur.annualFeePct > 0 ? ` fee ${cur.annualFeePct}` : "";
-  const shockPart = cur.shockPct !== null && cur.shockYear !== null ? ` shock ${cur.shockPct} at ${cur.shockYear}` : "";
-  const cmd = `/dca ${cur.weeklyAmount} ${cur.years} ${cur.annualReturnPct}${feePart}${shockPart}`;
+  const cmd = buildDcaCommand(cur);
 
   const freqLabel = cur.frequency === "monthly" ? "month" : "week";
   const shockInfo = cur.shockPct !== null ? ` with ${cur.shockPct}% crash` : "";
