@@ -63,6 +63,9 @@ function keyboardFor(p, options, deps) {
   const opts = options || {};
   const shockOn = p.shockPct !== null && p.shockYear !== null;
   const { cta, hasSaved } = opts;
+  const shareAction = typeof opts.shareAction === "string" && opts.shareAction
+    ? opts.shareAction
+    : "share";
   const currency = deps.CURRENCIES[p.currency] || deps.CURRENCIES.usd;
   const currencyPrefix = opts.amountButtonsWithDollar === false ? "" : currency.symbol;
   const interval = p.frequency === "monthly" ? "mo" : "wk";
@@ -107,7 +110,7 @@ function keyboardFor(p, options, deps) {
     ],
     [
       Markup.button.callback("Pain", "preset:pain"),
-      Markup.button.callback("Share", "share")
+      Markup.button.callback("Share", shareAction)
     ],
     ...journeyRows,
     [

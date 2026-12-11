@@ -37,6 +37,10 @@ const {
   redactSecrets,
   rememberCardOwner,
   callbackDecision,
+  rememberShareSnapshot,
+  getShareSnapshot,
+  shareSnapshots,
+  SHARE_SNAPSHOT_TTL_MS,
   trackOwnedReplies,
   quickChartUrl,
   quickCompareChartUrl
@@ -1039,6 +1043,57 @@ test("redactSecrets removes a bot token from log text", () => {
 
   const ordinary = redactSecrets("Error: 400 Bad Request: message is not modified", []);
   assert.strictEqual(ordinary, "Error: 400 Bad Request: message is not modified");
+});
+
+test("share buttons keep each card bound to its original simulation snapshot", () => {
+  shareSnapshots.clear();
+  const userId = 4242;
+  const firstParams = clampParams({ weeklyAmount: 100, years: 1, annualReturnPct: 0, frequency: "weekly" });
+  const secondParams = clampParams({ weeklyAmount: 200, years: 1, annualReturnPct: 0, frequency: "weekly" });
+
+  const firstId = rememberShareSnapshot(userId, firstParams, 1000);
+  const firstKeyboard = keyboardFor(firstParams, { shareAction: `share:${firstId}` });
+  const secondId = rememberShareSnapshot(userId, secondParams, 2000);
+  const secondKeyboard = keyboardFor(secondParams, { shareAction: `share:${secondId}` });
+
+  const findShareData = (markup) => inlineRows(markup).flat().find((button) => button.text === "Share").callback_data;
+  const firstShareData = findShareData(firstKeyboard);
+  const secondShareData = findShareData(secondKeyboard);
+  const firstCallback = firstShareData.slice("share:".length);
+  const secondCallback = secondShareData.slice("share:".length);
+  assert(Buffer.byteLength(firstShareData) <= 64);
+  assert(Buffer.byteLength(secondShareData) <= 64);
+  const firstSnapshot = getShareSnapshot(firstCallback, userId, 2001);
+  const secondSnapshot = getShareSnapshot(secondCallback, userId, 2001);
+
+  assert.strictEqual(firstSnapshot.status, "ok");
+  assert.strictEqual(secondSnapshot.status, "ok");
+  assert.strictEqual(simulateDCA(firstSnapshot.params).contributed, 5200);
+  assert.strictEqual(simulateDCA(secondSnapshot.params).contributed, 10400);
+  assert.notStrictEqual(firstCallback, secondCallback);
+  shareSnapshots.clear();
+});
+
+test("share snapshots enforce owner and expiry checks", () => {
+  shareSnapshots.clear();
+  const params = clampParams({ weeklyAmount: 100, years: 1, annualReturnPct: 0 });
+  const id = rememberShareSnapshot(7, params, 1000);
+
+  assert.strictEqual(getShareSnapshot(id, 8, 2000).status, "forbidden");
+  assert.strictEqual(getShareSnapshot("missing-snapshot", 7, 2000).status, "expired");
+  assert.strictEqual(getShareSnapshot(id, 7, 1000 + SHARE_SNAPSHOT_TTL_MS + 1).status, "expired");
+  assert.strictEqual(shareSnapshots.has(id), false);
+  shareSnapshots.clear();
+});
+
+test("stale share snapshots are removed during session cleanup", () => {
+  shareSnapshots.clear();
+  const params = clampParams({ weeklyAmount: 100, years: 1, annualReturnPct: 0 });
+  const id = rememberShareSnapshot(7, params, 1000);
+
+  cleanupStaleSessions(1000 + SHARE_SNAPSHOT_TTL_MS + 1);
+  assert.strictEqual(shareSnapshots.has(id), false);
+  shareSnapshots.clear();
 });
 
 test("group card buttons only work for the person who opened the card", () => {

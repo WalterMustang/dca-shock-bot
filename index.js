@@ -1,6 +1,7 @@
 // index.js (CommonJS, Railway-friendly, interactive buttons, Apple-ish chart, with fallbacks)
 
 const { Telegraf, Markup } = require("telegraf");
+const { randomUUID } = require("crypto");
 const simulationModule = require("./src/sim/simulation");
 const parsingModule = require("./src/parsing/commands");
 const formattingModule = require("./src/ui/formatting");
@@ -221,6 +222,8 @@ function cleanupStaleSessions(now = Date.now()) {
     if (now - entry.lastSeen > RATE_LIMIT.maxAge) cardOwners.delete(key);
   }
 
+  cleanupShareSnapshots(now);
+
   if (cleaned > 0) {
     console.log(`Cleaned up ${cleaned} stale session(s)`);
   }
@@ -229,6 +232,46 @@ function cleanupStaleSessions(now = Date.now()) {
 
 /** @type {Map<string, {userId:number, lastSeen:number}>} Group card opener, keyed by chatId:messageId */
 const cardOwners = new Map();
+
+// Each result card receives an immutable, short-lived share snapshot. The map
+// is bounded so old cards cannot retain unbounded per-user state.
+const SHARE_SNAPSHOT_TTL_MS = RATE_LIMIT.maxAge;
+const MAX_SHARE_SNAPSHOTS = 1000;
+const shareSnapshots = new Map();
+
+function cleanupShareSnapshots(now = Date.now()) {
+  for (const [id, entry] of shareSnapshots.entries()) {
+    if (now - entry.createdAt > SHARE_SNAPSHOT_TTL_MS) shareSnapshots.delete(id);
+  }
+  while (shareSnapshots.size > MAX_SHARE_SNAPSHOTS) {
+    const oldestId = shareSnapshots.keys().next().value;
+    if (oldestId === undefined) break;
+    shareSnapshots.delete(oldestId);
+  }
+}
+
+function rememberShareSnapshot(userId, params, now = Date.now()) {
+  cleanupShareSnapshots(now);
+  let id = randomUUID().replace(/-/g, "");
+  while (shareSnapshots.has(id)) id = randomUUID().replace(/-/g, "");
+  shareSnapshots.set(id, {
+    userId,
+    params: Object.freeze({ ...params }),
+    createdAt: now
+  });
+  cleanupShareSnapshots(now);
+  return id;
+}
+
+function getShareSnapshot(id, userId, now = Date.now()) {
+  const entry = shareSnapshots.get(id);
+  if (!entry || now - entry.createdAt > SHARE_SNAPSHOT_TTL_MS) {
+    if (entry) shareSnapshots.delete(id);
+    return { status: "expired" };
+  }
+  if (entry.userId !== userId) return { status: "forbidden" };
+  return { status: "ok", params: { ...entry.params } };
+}
 
 function cardKey(chatId, messageId) {
   return `${chatId}:${messageId}`;
@@ -821,7 +864,12 @@ async function renderCard(ctx, userId, params, context = {}) {
   const chart = quickChartUrl(sim.series);
   const caption = buildCaption(sim);
   const cta = getJourneyCta(nextState);
-  const kb = keyboardFor(p, { cta, hasSaved: Boolean(nextState.savedScenario) });
+  const shareId = rememberShareSnapshot(userId, p);
+  const kb = keyboardFor(p, {
+    cta,
+    hasSaved: Boolean(nextState.savedScenario),
+    shareAction: `share:${shareId}`
+  });
 
   // Callback query: edit existing message if possible
   if (ctx.updateType === "callback_query") {
@@ -1524,18 +1572,22 @@ bot.action(/^shockyear:([+-]\d+)$/, async (ctx) => {
   await renderCard(ctx, userId, { ...cur, shockYear: (cur.shockYear || 0) + delta });
 });
 
-bot.action("share", async (ctx) => {
+bot.action(/^share:([0-9a-f]{32})$/, async (ctx) => {
   const userId = ctx.from?.id;
   if (!userId) return;
   if (isRateLimited(userId, RATE_LIMIT.button)) return;
 
-  const cur = userState.get(userId);
-  if (!cur) {
+  const snapshot = getShareSnapshot(ctx.match[1], userId);
+  if (snapshot.status !== "ok") {
+    const message = snapshot.status === "forbidden"
+      ? "Only the person who created this result can share it."
+      : "This result expired. Run a new simulation to share.";
     try {
-      await ctx.answerCbQuery("Run a sim first");
+      await ctx.answerCbQuery(message);
     } catch {}
     return;
   }
+  const cur = snapshot.params;
 
   // Run simulation to get actual results
   const sim = simulateDCA(cur);
@@ -1577,6 +1629,16 @@ bot.action("share", async (ctx) => {
 
   try {
     await ctx.answerCbQuery();
+  } catch {}
+});
+
+// Old cards created before snapshot IDs were introduced must expire safely;
+// they must never fall back to the user's most recent simulation.
+bot.action("share", async (ctx) => {
+  const userId = ctx.from?.id;
+  if (userId && isRateLimited(userId, RATE_LIMIT.button)) return;
+  try {
+    await ctx.answerCbQuery("This result expired. Run a new simulation to share.");
   } catch {}
 });
 
@@ -1836,6 +1898,10 @@ module.exports = {
   isRateLimited,
   cleanupStaleSessions,
   userState,
+  shareSnapshots,
+  SHARE_SNAPSHOT_TTL_MS,
+  rememberShareSnapshot,
+  getShareSnapshot,
   lastCall,
   floodState,
   resolveBotToken,
