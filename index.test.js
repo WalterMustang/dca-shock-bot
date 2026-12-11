@@ -31,6 +31,7 @@ const {
   computeGoal,
   sendGoal,
   sendCompare,
+  sendScenarioCompare,
   simCallbackData,
   normalizeMixAllocations,
   resolveBotToken,
@@ -527,6 +528,42 @@ test("sendCompare reports the selected amount and cadence, preserving zero contr
   userState.set(userId, { weeklyAmount: 100, years: 10, frequency: "monthly", currency: "chf" });
   sendCompare(ctx, userId, "voo", "qqq");
   assert(messages[0].includes("CHF 100/month for 10 years"));
+
+  userState.delete(userId);
+});
+
+test("sendCompare reports a tie when both ETFs end at the same value", () => {
+  const userId = 987654322;
+  const messages = [];
+  const ctx = { reply: (message) => { messages.push(message); return message; } };
+
+  userState.set(userId, { weeklyAmount: 100, years: 10, frequency: "weekly", currency: "usd" });
+  sendCompare(ctx, userId, "voo", "voo");
+  assert(messages[0].includes("🤝 <b>Tie</b>"), messages[0]);
+  assert(!messages[0].includes("wins by"), messages[0]);
+
+  messages.length = 0;
+  sendCompare(ctx, userId, "voo", "bnd");
+  assert(messages[0].includes("🏆 <b>VOO</b> wins by"), messages[0]);
+
+  userState.delete(userId);
+});
+
+test("sendScenarioCompare reports a tie for two equal scenarios and a winner otherwise", () => {
+  const userId = 987654323;
+  const captions = [];
+  const ctx = { replyWithPhoto: (chart, options) => { captions.push(options.caption); return options; } };
+  userState.set(userId, { currency: "usd" });
+
+  const same = parseCompareCommand("/compare 100 1 0 vs 100 1 0");
+  // The caption is handed to replyWithPhoto before the function's first await, so it is there synchronously.
+  sendScenarioCompare(ctx, userId, same.left, same.right);
+  assert(captions[0].includes("🤝 <b>Tie</b>"), captions[0]);
+  assert(!captions[0].includes("ahead by"), captions[0]);
+
+  const different = parseCompareCommand("/compare 100 1 0 vs 200 1 0");
+  sendScenarioCompare(ctx, userId, different.left, different.right);
+  assert(captions[1].includes("🏆 <b>Scenario B</b> ahead by"), captions[1]);
 
   userState.delete(userId);
 });
