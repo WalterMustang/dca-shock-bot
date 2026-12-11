@@ -13,7 +13,8 @@ function formatMixMessage(mixState, displayState, deps) {
   const escHtml = deps.escHtml || ((value) => String(value));
   const curr = (displayState && displayState.currency) || "usd";
   const years = (displayState && displayState.years) || 10;
-  const weeklyAmount = (displayState && displayState.weeklyAmount) || 100;
+  // 0 is a valid contribution, so only a missing amount falls back to the default.
+  const weeklyAmount = Number.isFinite(displayState && displayState.weeklyAmount) ? displayState.weeklyAmount : 100;
 
   return (
     `🎨 <b>Portfolio Mix</b>\n\n` +
