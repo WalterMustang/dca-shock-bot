@@ -32,6 +32,7 @@ const {
   sendGoal,
   sendCompare,
   simCallbackData,
+  SIM_CALLBACK_PATTERN,
   normalizeMixAllocations,
   resolveBotToken,
   redactSecrets,
@@ -932,8 +933,22 @@ test("the goal card omits a simulation that would clamp the weekly contribution"
   assert(!buttonActions(inlineRows(card)).some((action) => action.startsWith("sim:")));
 });
 
+test("fractional scenario callbacks preserve the compared weekly contribution", () => {
+  const data = simCallbackData(100.49, 1, 0);
+  const match = SIM_CALLBACK_PATTERN.exec(data);
+  assert(match, `pattern mismatch: ${data}`);
+
+  const result = simulateDCA({
+    weeklyAmount: Number(match[1]),
+    years: Number(match[2]),
+    annualReturnPct: Number(match[3]),
+    frequency: "weekly"
+  });
+  assertClose(result.finalValue, 5225.48, 0.000001);
+});
+
 test("simCallbackData matches the sim action pattern and fits in 64 bytes", () => {
-  const simPattern = /^sim:(\d+):(\d+(?:\.\d+)?):(-?\d+(?:\.\d+)?)$/;
+  const simPattern = SIM_CALLBACK_PATTERN;
   const cases = [
     [429.3, 20, 7.5],
     [Infinity, 0, 10],
@@ -946,7 +961,8 @@ test("simCallbackData matches the sim action pattern and fits in 64 bytes", () =
     assert(simPattern.test(data), `pattern mismatch: ${data}`);
     assert(Buffer.byteLength(data) <= 64, `too long: ${data}`);
   }
-  assert.strictEqual(simCallbackData(429.3, 20, 7.5), "sim:429:20:7.5");
+  assert.strictEqual(simCallbackData(429.3, 20, 7.5), "sim:429.3:20:7.5");
+  assert.strictEqual(simCallbackData(100, 1, 0), "sim:100:1:0");
 });
 
 test("isFlooding allows normal use and blocks bursts above FLOOD_LIMIT", () => {

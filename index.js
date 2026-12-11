@@ -1041,11 +1041,13 @@ function computeGoal(target, years, annualReturn) {
 }
 
 /**
- * Build `sim:<weekly>:<years>:<return>` callback data that always matches the
- * sim action pattern and stays well under Telegram's 64-byte limit.
+ * Build `sim:<weekly>:<years>:<return>` callback data that preserves weekly
+ * contribution cents, matches the sim action pattern, and stays under Telegram's 64-byte limit.
  */
+const SIM_CALLBACK_PATTERN = /^sim:(\d+(?:\.\d+)?):(\d+(?:\.\d+)?):(-?\d+(?:\.\d+)?)$/;
+
 function simCallbackData(weekly, years, annualReturn) {
-  const w = Math.round(clamp(toNum(weekly, 0), LIMITS.weeklyAmount.min, LIMITS.weeklyAmount.max));
+  const w = roundTo(clamp(toNum(weekly, 0), LIMITS.weeklyAmount.min, LIMITS.weeklyAmount.max), 2);
   const y = roundTo(clamp(toNum(years, DEFAULTS.years), LIMITS.years.min, LIMITS.years.max), 2);
   const r = roundTo(clamp(toNum(annualReturn, DEFAULTS.annualReturnPct), LIMITS.annualReturnPct.min, LIMITS.annualReturnPct.max), 2);
   return `sim:${w}:${y}:${r}`;
@@ -1650,7 +1652,7 @@ bot.action(/^goal:(\d+)$/, async (ctx) => {
 });
 
 // Simulate from goal
-bot.action(/^sim:(\d+):(\d+(?:\.\d+)?):(-?\d+(?:\.\d+)?)$/, async (ctx) => {
+bot.action(SIM_CALLBACK_PATTERN, async (ctx) => {
   const userId = ctx.from?.id;
   if (!userId) return;
   if (isRateLimited(userId, RATE_LIMIT.button)) return;
@@ -1851,6 +1853,7 @@ module.exports = {
   sendGoal,
   sendCompare,
   simCallbackData,
+  SIM_CALLBACK_PATTERN,
 
   // Financial calculations
   weeklyRateFromAnnual,
