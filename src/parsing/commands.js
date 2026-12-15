@@ -231,7 +231,7 @@ function hasCurrencyMarker(text, currencies) {
  * @param {string} text
  * @param {{COACH_LIMITS: object, CURRENCIES?: object}} deps Deadline limits are in years
  * @returns {{ok:true, value:number}|{ok:false, reason:"format"|"range"|"currency"}}
- *   value: target (whole units), monthly (cents), deadline (whole months)
+ *   value: target (cents), monthly (cents), deadline (whole months)
  */
 function parseCoachField(field, text, deps) {
   const { COACH_LIMITS, CURRENCIES } = deps;
@@ -244,7 +244,7 @@ function parseCoachField(field, text, deps) {
   if (n === null) return { ok: false, reason: "format" };
   const { min, max } = COACH_LIMITS[field];
   if (n < min || n > max) return { ok: false, reason: "range" };
-  if (field === "target") return { ok: true, value: Math.round(n) };
+  if (field === "target") return { ok: true, value: Math.round(n * 100) / 100 };
   if (field === "monthly") return { ok: true, value: Math.round(n * 100) / 100 };
   return { ok: true, value: Math.round(n * 12) };
 }

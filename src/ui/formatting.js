@@ -247,13 +247,14 @@ function buildCoachPrompt(step, draft, curr, error, deps) {
   const { escHtml, formatMoney, COACH_LIMITS, CURRENCIES } = deps;
   const order = ["target", "monthly", "deadline"];
   const lim = COACH_LIMITS[step];
+  const money = (x) => (Number.isInteger(x) ? formatMoney(x, curr) : formatMoneyCents(x, curr, { CURRENCIES }));
   const range = step === "deadline"
     ? `${lim.min} to ${lim.max} years`
-    : `${formatMoney(lim.min, curr)} to ${formatMoney(lim.max, curr)}`;
+    : `${money(lim.min)} to ${money(lim.max)}`;
 
   let msg = `🧭 <b>DCA Coach</b> · step ${order.indexOf(step) + 1} of 3\n\n`;
-  if (draft && draft.target !== undefined) msg += `Target: <b>${escHtml(formatMoney(draft.target, curr))}</b>\n`;
-  if (draft && draft.monthly !== undefined) msg += `Monthly: <b>${escHtml(formatMoney(draft.monthly, curr))}</b>\n`;
+  if (draft && draft.target !== undefined) msg += `Target: <b>${escHtml(money(draft.target))}</b>\n`;
+  if (draft && draft.monthly !== undefined) msg += `Monthly: <b>${escHtml(money(draft.monthly))}</b>\n`;
   if (draft && (draft.target !== undefined || draft.monthly !== undefined)) msg += "\n";
   if (error === "range") msg += `⚠️ That is outside the supported range (${escHtml(range)}).\n\n`;
   else if (error === "currency") msg += `${buildCoachCurrencyNotice(curr, { CURRENCIES })}\n\n`;
@@ -280,7 +281,7 @@ function buildCoachMessage(plan, curr, deps) {
   // of the target.
   const COACH_CENTS_GAP = 100;
   const scenarios = [plan.baseline, plan.lowerReturn, ...(plan.crash.status === "ok" ? [plan.crash] : [])];
-  const centsMode = !Number.isInteger(monthly) ||
+  const centsMode = !Number.isInteger(target) || !Number.isInteger(monthly) ||
     scenarios.some((o) => {
       const gap = Math.abs(o.finalValue - target);
       return gap > 0 && gap < COACH_CENTS_GAP;

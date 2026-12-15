@@ -1414,7 +1414,7 @@ test("coach: answers are validated and rejected rather than silently clamped", (
   const parse = coachParse;
   assert.deepStrictEqual(parse("target", "50000"), { ok: true, value: 50000 });
   assert.deepStrictEqual(parse("target", "50,000"), { ok: true, value: 50000 });
-  assert.deepStrictEqual(parse("target", "1,500.6"), { ok: true, value: 1501 });
+  assert.deepStrictEqual(parse("target", "1,500.6"), { ok: true, value: 1500.6 });
   assert.deepStrictEqual(parse("monthly", "0"), { ok: true, value: 0 });
   assert.deepStrictEqual(parse("monthly", "99.999"), { ok: true, value: 100 });
   assert.deepStrictEqual(parse("deadline", "10"), { ok: true, value: 120 });
@@ -1454,6 +1454,30 @@ test("coach: /coach 13 1.01 1 is not marked reached when the balance is below th
   assert(msg.includes("$0.43 short"), msg);
   assert(!msg.includes("above goal"), msg);
   assert(msg.includes("Ways to close the gap"));
+});
+
+test("coach: a fractional target keeps cents across scenarios, prompts and options", () => {
+  const parsed = [coachParse("target", "12.49"), coachParse("monthly", "0.97"), coachParse("deadline", "1")];
+  assert(parsed.every((r) => r.ok));
+  const input = { target: parsed[0].value, monthly: parsed[1].value, months: parsed[2].value };
+  assert.deepStrictEqual(input, { target: 12.49, monthly: 0.97, months: 12 });
+
+  const plan = planCoach(input);
+  assert.strictEqual(plan.input.target, 12.49);
+  assert.strictEqual(plan.baseline.reached, false);
+  assert(plan.baseline.shortfall > 0.4 && plan.baseline.shortfall < 0.42, String(plan.baseline.shortfall));
+
+  const msg = coachText(buildCoachMessage(plan, "usd", coachMsgDeps));
+  assert(msg.includes("$12.49"), msg);
+  assert(msg.includes("$12.08"), msg);
+  assert(msg.includes("short"), msg);
+  assert(!msg.includes("above goal"), msg);
+  assert(msg.includes("Contribute more") && msg.includes("Take longer"), msg);
+  assert(msg.includes("$0.97/month"), msg);
+  assert(!msg.includes("$12.00"), msg);
+
+  const prompt = coachText(buildCoachPrompt("monthly", { target: 12.49 }, "usd", null, coachPromptDeps));
+  assert(prompt.includes("Target: $12.49"), prompt);
 });
 
 test("coach: contribution and deadline options are the smallest that reach the target unrounded", () => {
