@@ -774,6 +774,25 @@ test("formatMixMessage shows a zero contribution instead of the default", () => 
   assert(msg.includes("Simulation (10 years, $0/wk):"), msg);
 });
 
+test("mix heading, amount buttons and edits follow the selected frequency", () => {
+  const allocations = parseMixShortAllocations("60voo-40bnd");
+  const monthly = buildMixSimulationState(allocations, clampParams({ weeklyAmount: 100, years: 1, frequency: "monthly" }));
+  const monthlyMsg = formattingModule.formatMixMessage(monthly, monthly.sim.params, { escHtml, formatMoney });
+  assert(monthlyMsg.includes("Simulation (1 years, $100/mo):"), monthlyMsg);
+  assert(!monthlyMsg.includes("/wk"), monthlyMsg);
+
+  const weekly = buildMixSimulationState(allocations, clampParams({ weeklyAmount: 100, years: 1, frequency: "weekly" }));
+  const weeklyMsg = formattingModule.formatMixMessage(weekly, weekly.sim.params, { escHtml, formatMoney });
+  assert(weeklyMsg.includes("Simulation (1 years, $100/wk):"), weeklyMsg);
+  assert(!weeklyMsg.includes("/mo"), weeklyMsg);
+
+  const monthlyLabels = inlineRows(buildMixControlsKeyboard(monthly.mixShort, { frequency: "monthly" })).flat().map((b) => b.text);
+  assert(monthlyLabels.includes("$-50/mo") && monthlyLabels.includes("$+50/mo"), monthlyLabels.join(","));
+  assert(!monthlyLabels.some((label) => label.includes("/wk")), monthlyLabels.join(","));
+  const monthlyPlainLabels = inlineRows(buildMixControlsKeyboard(monthly.mixShort, { frequency: "monthly", amountButtonsWithDollar: false })).flat().map((b) => b.text);
+  assert(monthlyPlainLabels.includes("-50/mo") && monthlyPlainLabels.includes("+50/mo"), monthlyPlainLabels.join(","));
+});
+
 test("adjustMixAmount keeps zero as a real amount and still clamps at zero", () => {
   assert.strictEqual(adjustMixAmount(0, 50), 50);
   assert.strictEqual(adjustMixAmount(0, -50), 0);

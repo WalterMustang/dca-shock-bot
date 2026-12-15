@@ -643,7 +643,7 @@ async function renderMixSummary(ctx, userId, allocations, options = {}) {
   userState.set(userId, nextState);
 
   const msg = formatMixMessage(mixState, mixState.sim.params);
-  const kb = buildMixControlsKeyboard(mixState.mixShort, options.keyboardOptions || {});
+  const kb = buildMixControlsKeyboard(mixState.mixShort, { ...(options.keyboardOptions || {}), frequency: mixState.sim.params.frequency });
   const renderOptions = { parse_mode: "HTML", reply_markup: kb.reply_markup };
 
   if (options.edit) {

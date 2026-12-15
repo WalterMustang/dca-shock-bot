@@ -15,6 +15,7 @@ function formatMixMessage(mixState, displayState, deps) {
   const years = (displayState && displayState.years) || 10;
   // 0 is a valid contribution, so only a missing amount falls back to the default.
   const weeklyAmount = Number.isFinite(displayState && displayState.weeklyAmount) ? displayState.weeklyAmount : 100;
+  const interval = displayState && displayState.frequency === "monthly" ? "mo" : "wk";
 
   return (
     `🎨 <b>Portfolio Mix</b>\n\n` +
@@ -22,7 +23,7 @@ function formatMixMessage(mixState, displayState, deps) {
     escHtml(`📊 Blended return: ${mixState.blendedReturn}%\n`) +
     escHtml(`💰 Blended fee: ${mixState.blendedFee}%\n`) +
     escHtml(`📉 Blended crash: ${mixState.blendedShock}%\n\n`) +
-    `<b>${escHtml(`Simulation (${years} years, ${formatMoney(weeklyAmount, curr)}/wk):`)}</b>\n` +
+    `<b>${escHtml(`Simulation (${years} years, ${formatMoney(weeklyAmount, curr)}/${interval}):`)}</b>\n` +
     escHtml(`💵 Contributed: ${formatMoney(mixState.sim.contributed, curr)}\n`) +
     escHtml(`📈 Final: ${formatMoney(mixState.sim.finalValue, curr)}\n`) +
     escHtml(`✅ Gains: ${formatMoney(mixState.sim.gains, curr)} (${mixState.roi}% ROI)\n`) +
@@ -34,8 +35,9 @@ function buildMixControlsKeyboard(mixShort, options, deps) {
   const { Markup } = deps;
   const opts = options || {};
   const amountButtonsWithDollar = opts.amountButtonsWithDollar !== false;
-  const minusLabel = amountButtonsWithDollar ? "$-50/wk" : "-50/wk";
-  const plusLabel = amountButtonsWithDollar ? "$+50/wk" : "+50/wk";
+  const interval = opts.frequency === "monthly" ? "mo" : "wk";
+  const minusLabel = amountButtonsWithDollar ? `$-50/${interval}` : `-50/${interval}`;
+  const plusLabel = amountButtonsWithDollar ? `$+50/${interval}` : `+50/${interval}`;
 
   return Markup.inlineKeyboard([
     [
