@@ -1009,6 +1009,36 @@ bot.action("showhelp", async (ctx) => {
 });
 
 bot.command("ping", async (ctx) => ctx.reply("pong"));
+function formatGoalPresetAmount(amount, curr = "usd") {
+  const symbol = (CURRENCIES[curr] || CURRENCIES.usd).symbol;
+  if (amount >= 1000000 && amount % 1000000 === 0) {
+    return `${symbol}${amount / 1000000}M`;
+  }
+  if (amount >= 1000 && amount % 1000 === 0) {
+    return `${symbol}${amount / 1000}k`;
+  }
+  return formatMoney(amount, curr);
+}
+
+function buildGoalKeyboard(curr = "usd", options = {}) {
+  const { canSimulate = false, weeklyContribution, years, annualReturn } = options;
+  return Markup.inlineKeyboard([
+    ...(canSimulate ? [[Markup.button.callback("▶️ Simulate this", simCallbackData(weeklyContribution, years, annualReturn))]] : []),
+    [
+      Markup.button.callback(`🎯 ${formatGoalPresetAmount(500000, curr)} goal`, "goal:500000"),
+      Markup.button.callback(`🎯 ${formatGoalPresetAmount(1000000, curr)} goal`, "goal:1000000")
+    ],
+    [Markup.button.callback("✕ Close", "close")]
+  ]);
+}
+
+function buildHelpKeyboard(curr = "usd") {
+  return Markup.inlineKeyboard([
+    [Markup.button.callback(`🎯 Goal ${formatGoalPresetAmount(1000000, curr)}`, "goal:1000000"), Markup.button.callback("⚖️ VOO vs QQQ", "cmp:voo:qqq")],
+    [Markup.button.callback("VOO", "etf:voo"), Markup.button.callback("QQQ", "etf:qqq"), Markup.button.callback("BTC", "etf:btc")],
+    [Markup.button.callback("✕ Close", "close")]
+  ]);
+}
 
 bot.command("help", async (ctx) => {
   const msg =
@@ -1027,11 +1057,9 @@ bot.command("help", async (ctx) => {
     "/coach - Will my savings reach a target? (private chat)\n\n" +
     "<b>ETF Returns:</b>\n" +
     HELP_ETF_RETURNS_TEXT;
-  const kb = Markup.inlineKeyboard([
-    [Markup.button.callback("🎯 Goal $1M", "goal:1000000"), Markup.button.callback("⚖️ VOO vs QQQ", "cmp:voo:qqq")],
-    [Markup.button.callback("VOO", "etf:voo"), Markup.button.callback("QQQ", "etf:qqq"), Markup.button.callback("BTC", "etf:btc")],
-    [Markup.button.callback("✕ Close", "close")]
-  ]);
+  const userId = ctx.from?.id;
+  const curr = (userId && userState.get(userId)?.currency) || "usd";
+  const kb = buildHelpKeyboard(curr);
   await ctx.reply(msg, { parse_mode: "HTML", reply_markup: kb.reply_markup });
 });
 
@@ -1156,11 +1184,12 @@ function sendGoal(ctx, userId, rawTarget, rawYears, rawAnnualReturn) {
     `💵 ${escHtml(formatMoney(monthlyContribution, curr))}/month\n\n` +
     `<i>${escHtml(nextStep)}</i>`;
 
-  const kb = Markup.inlineKeyboard([
-    ...(canSimulate ? [[Markup.button.callback("▶️ Simulate this", simCallbackData(weeklyContribution, years, annualReturn))]] : []),
-    [Markup.button.callback("🎯 $500k goal", "goal:500000"), Markup.button.callback("🎯 $1M goal", "goal:1000000")],
-    [Markup.button.callback("✕ Close", "close")]
-  ]);
+  const kb = buildGoalKeyboard(curr, {
+    canSimulate,
+    weeklyContribution,
+    years,
+    annualReturn
+  });
 
   return ctx.reply(msg, { parse_mode: "HTML", reply_markup: kb.reply_markup });
 }
@@ -2232,6 +2261,9 @@ module.exports = {
   normalizeMixAllocations,
   buildMixSimulationState,
   renderMixSummary,
+  formatGoalPresetAmount,
+  buildGoalKeyboard,
+  buildHelpKeyboard,
   buildWelcomeMenu,
   replyWithWelcomeMenu,
   keyboardFor,
