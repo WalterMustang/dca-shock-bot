@@ -1156,9 +1156,10 @@ function sendGoal(ctx, userId, rawTarget, rawYears, rawAnnualReturn) {
     `💵 ${escHtml(formatMoney(monthlyContribution, curr))}/month\n\n` +
     `<i>${escHtml(nextStep)}</i>`;
 
+  const goalPrefix = curr === "chf" ? "CHF " : curr === "eur" ? "€" : "$";
   const kb = Markup.inlineKeyboard([
     ...(canSimulate ? [[Markup.button.callback("▶️ Simulate this", simCallbackData(weeklyContribution, years, annualReturn))]] : []),
-    [Markup.button.callback("🎯 $500k goal", "goal:500000"), Markup.button.callback("🎯 $1M goal", "goal:1000000")],
+    [Markup.button.callback(`🎯 ${goalPrefix}500k goal`, "goal:500000"), Markup.button.callback(`🎯 ${goalPrefix}1M goal`, "goal:1000000")],
     [Markup.button.callback("✕ Close", "close")]
   ]);
 
