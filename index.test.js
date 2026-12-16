@@ -1071,6 +1071,21 @@ test("computeGoal reaches the target in both simulation frequencies", () => {
   }
 });
 
+test("goal presets follow the display currency without changing callback amounts", () => {
+  const ctx = { reply: (text, options) => ({ text, ...options }) };
+  const userId = 88003;
+  for (const [currency, symbol] of [["usd", "$"], ["eur", "€"], ["chf", "CHF "]]) {
+    userState.set(userId, { currency });
+    const card = sendGoal(ctx, userId, 1000000, 20, 10);
+    const presets = inlineRows(card).flat().filter((button) => button.callback_data.startsWith("goal:"));
+    assert.deepStrictEqual(presets.map(({ text, callback_data }) => [text, callback_data]), [
+      [`🎯 ${symbol}500k goal`, "goal:500000"],
+      [`🎯 ${symbol}1M goal`, "goal:1000000"]
+    ]);
+  }
+  userState.delete(userId);
+});
+
 test("the goal card simulates the displayed whole weekly contribution", () => {
   const ctx = { reply: (text, options) => ({ text, ...options }) };
   const target = 12000;

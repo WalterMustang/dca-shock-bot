@@ -1011,24 +1011,26 @@ bot.action("showhelp", async (ctx) => {
 bot.command("ping", async (ctx) => ctx.reply("pong"));
 
 bot.command("help", async (ctx) => {
+  const curr = userState.get(ctx.from?.id)?.currency || "usd";
+  const goal = `${formatMoney(1, curr)}M`;
   const msg =
     "📊 <b>DCA Shock Bot - Help</b>\n\n" +
     "<b>Basic Commands:</b>\n" +
-    "/dca 100 10 8 - $100/wk, 10yrs, 8%\n" +
+    `/dca 100 10 8 - ${escHtml(formatMoney(100, curr))}/wk, 10yrs, 8%\n` +
     "/dca 100 10 8 shock -30 at 3\n" +
     "/monthly - Switch weekly↔monthly\n\n" +
     "<b>ETFs:</b>\n" +
     "/etf - Show all ETF presets\n" +
     "/voo /qqq /vti /btc - Quick simulate\n\n" +
     "<b>Tools:</b>\n" +
-    "/goal 1000000 20 10 - How much to invest for $1M?\n" +
+    `/goal 1000000 20 10 - How much to invest for ${escHtml(goal)}?\n` +
     "/compare voo qqq - Compare two ETFs\n" +
     "/compare 100 10 8 vs 100 10 12 - Compare 2 custom scenarios\n" +
     "/coach - Will my savings reach a target? (private chat)\n\n" +
     "<b>ETF Returns:</b>\n" +
     HELP_ETF_RETURNS_TEXT;
   const kb = Markup.inlineKeyboard([
-    [Markup.button.callback("🎯 Goal $1M", "goal:1000000"), Markup.button.callback("⚖️ VOO vs QQQ", "cmp:voo:qqq")],
+    [Markup.button.callback(`🎯 Goal ${goal}`, "goal:1000000"), Markup.button.callback("⚖️ VOO vs QQQ", "cmp:voo:qqq")],
     [Markup.button.callback("VOO", "etf:voo"), Markup.button.callback("QQQ", "etf:qqq"), Markup.button.callback("BTC", "etf:btc")],
     [Markup.button.callback("✕ Close", "close")]
   ]);
@@ -1158,7 +1160,10 @@ function sendGoal(ctx, userId, rawTarget, rawYears, rawAnnualReturn) {
 
   const kb = Markup.inlineKeyboard([
     ...(canSimulate ? [[Markup.button.callback("▶️ Simulate this", simCallbackData(weeklyContribution, years, annualReturn))]] : []),
-    [Markup.button.callback("🎯 $500k goal", "goal:500000"), Markup.button.callback("🎯 $1M goal", "goal:1000000")],
+    [
+      Markup.button.callback(`🎯 ${formatMoney(500, curr)}k goal`, "goal:500000"),
+      Markup.button.callback(`🎯 ${formatMoney(1, curr)}M goal`, "goal:1000000")
+    ],
     [Markup.button.callback("✕ Close", "close")]
   ]);
 
