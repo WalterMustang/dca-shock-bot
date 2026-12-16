@@ -14,6 +14,9 @@ const {
   toNum,
   clamp,
   escHtml,
+  formatGoalPresetAmount,
+  buildGoalKeyboard,
+  buildHelpKeyboard,
   buildWelcomeMenu,
   replyWithWelcomeMenu,
   keyboardFor,
@@ -1727,6 +1730,38 @@ test("coach: switching /currency mid-session leaves the current plan in its star
   }
 });
 
+test("goal preset labels use the selected display currency (USD, EUR, CHF) with unchanged callbacks", () => {
+  const cases = [
+    { curr: "usd", p500: "🎯 $500k goal", p1m: "🎯 $1M goal", help1m: "🎯 Goal $1M" },
+    { curr: "eur", p500: "🎯 €500k goal", p1m: "🎯 €1M goal", help1m: "🎯 Goal €1M" },
+    { curr: "chf", p500: "🎯 CHF 500k goal", p1m: "🎯 CHF 1M goal", help1m: "🎯 Goal CHF 1M" }
+  ];
+
+  for (const { curr, p500, p1m, help1m } of cases) {
+    const goalKb = buildGoalKeyboard(curr, {
+      canSimulate: true,
+      weeklyContribution: 250,
+      years: 20,
+      annualReturn: 10
+    });
+    const goalRows = goalKb.reply_markup.inline_keyboard;
+    const presetRow = goalRows.find((row) => row.some((btn) => btn.callback_data === "goal:500000"));
+    assert(presetRow, `preset row missing for ${curr}`);
+    assert.strictEqual(presetRow[0].text, p500);
+    assert.strictEqual(presetRow[0].callback_data, "goal:500000");
+    assert.strictEqual(presetRow[1].text, p1m);
+    assert.strictEqual(presetRow[1].callback_data, "goal:1000000");
+
+    const helpKb = buildHelpKeyboard(curr);
+    const helpBtn = helpKb.reply_markup.inline_keyboard[0][0];
+    assert.strictEqual(helpBtn.text, help1m);
+    assert.strictEqual(helpBtn.callback_data, "goal:1000000");
+  }
+
+  assert.strictEqual(formatGoalPresetAmount(500000, "chf"), "CHF 500k");
+  assert.strictEqual(formatGoalPresetAmount(1000000, "eur"), "€1M");
+  assert.strictEqual(formatGoalPresetAmount(1000000, "usd"), "$1M");
+});
 // ─────────────────────────────────────────────────────────────────────────────
 // Summary
 // ─────────────────────────────────────────────────────────────────────────────
