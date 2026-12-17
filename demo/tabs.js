@@ -1,5 +1,5 @@
-// Two tabs, Coach and Simulator. The page opens on Coach, so the demo's existing URL is
-// unchanged; #simulator (or #coach) in the address picks a tab and can be shared.
+// Three tabs: Simulator (the default), Coach and Replay. The page's own URL opens the first
+// tab; #simulator, #coach and #replay in the address pick a tab and can be shared.
 (function () {
   "use strict";
 
@@ -26,7 +26,7 @@
 
   function go(tab, focus) {
     var hash = "#" + tab.getAttribute("data-hash");
-    // Coach is the default: keep its URL clean instead of adding #coach.
+    // The first tab (Simulator) is the default: keep its URL clean instead of adding a hash.
     var url = tab === tabs[0] ? location.pathname + location.search : hash;
     if (location.hash !== (tab === tabs[0] ? "" : hash)) {
       try { history.replaceState(null, "", url); } catch (e) { /* file:// in some browsers */ }

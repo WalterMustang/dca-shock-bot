@@ -1894,7 +1894,7 @@ test("Demo bundle runs without Node or Telegram and holds only src/ modules", ()
   const bundle = buildCoachBundle();
   assert(!/telegraf|index\.js|process\.env/.test(bundle), "bundle must not include the bot");
   const ids = [...bundle.matchAll(/^ {2}"([^"]+)": \[/gm)].map((m) => m[1]).sort();
-  assert.deepStrictEqual(ids, ["src/coach/core.js", "src/config.js", "src/parsing/commands.js", "src/replay/chart.js", "src/replay/demo.js", "src/replay/replay.js", "src/sim/demo.js", "src/sim/simulation.js", "src/ui/formatting.js"]);
+  assert.deepStrictEqual(ids, ["src/coach/core.js", "src/config.js", "src/parsing/commands.js", "src/replay/chart.js", "src/replay/demo.js", "src/replay/replay.js", "src/sim/demo.js", "src/sim/image.js", "src/sim/simulation.js", "src/ui/formatting.js", "src/ui/svg.js"]);
   const coach = loadDemoCoach();
   assert.strictEqual(typeof coach.coachDemoView, "function");
   assert.deepStrictEqual(JSON.parse(JSON.stringify(coach.COACH)), COACH, "same default assumptions as the bot");
@@ -2336,19 +2336,99 @@ test("Simulator chart places a fractional-year monthly crash at its simulated mo
   assert.strictEqual(Sim.simulatorDemoView({ ...form, crash: false }).view.chart.crashYear, null);
 });
 
-test("Demo page: Coach is still the default tab, and every asset path is relative", () => {
+test("Demo page: Simulator is the default tab, tabs run Simulator, Coach, Replay, and every asset path is relative", () => {
   const html = demoFs.readFileSync("./demo/index.html", "utf8");
-  assert(/id="tab-coach"[^>]*aria-selected="true"/.test(html), "Coach selected at the page's own URL");
-  assert(/id="panel-simulator"[^>]*hidden/.test(html), "Simulator hidden until chosen");
-  assert(!/id="panel-coach"[^>]*hidden/.test(html));
+  const tabs = [...html.matchAll(/<button[^>]*role="tab"[^>]*>/g)].map((m) => m[0]);
+  assert.deepStrictEqual(tabs.map((t) => /data-hash="([^"]+)"/.exec(t)[1]), ["simulator", "coach", "replay"]);
+  assert(/id="tab-simulator"[^>]*aria-selected="true"/.test(html), "Simulator selected at the page's own URL");
+  assert(!/id="tab-simulator"[^>]*tabindex/.test(html) && tabs.slice(1).every((t) => /aria-selected="false"[^>]*tabindex="-1"/.test(t)), "only the selected tab is in the tab order");
+  assert(!/id="panel-simulator"[^>]*hidden/.test(html), "Simulator panel is visible at first");
+  assert(/id="panel-coach"[^>]*hidden/.test(html) && /id="panel-replay"[^>]*hidden/.test(html), "Coach and Replay hidden until chosen");
+  assert.deepStrictEqual([...html.matchAll(/<section class="panel" id="(panel-[a-z]+)"/g)].map((m) => m[1]), ["panel-simulator", "panel-coach", "panel-replay"], "panels follow the tab order");
   const assets = [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith("https://t.me/"));
-  assert.deepStrictEqual(assets, ["styles.css", "demo-core.js", "replay-data.js", "tabs.js", "presets.js", "app.js", "simulator.js", "replay.js"]);
+  assert.deepStrictEqual(assets, ["styles.css", "demo-core.js", "replay-data.js", "export.js", "tabs.js", "presets.js", "app.js", "simulator.js", "replay.js"]);
   for (const name of assets) assert(demoFs.existsSync(`./demo/${name}`) || ["demo-core.js", "replay-data.js", "presets.js"].includes(name), name);
+  // The page may show images from itself and from blob: URLs it makes (the image preview), nothing else.
+  assert(/img-src 'self' blob:;/.test(html) && /default-src 'none'/.test(html) && !/connect-src|data:/.test(html));
   // The built page has exactly those files.
   const { buildDemo } = require("./scripts/build-demo");
   const out = buildDemo(require("path").join(require("os").tmpdir(), `dca-demo-test-${process.pid}`));
-  assert.deepStrictEqual(demoFs.readdirSync(out).sort(), ["app.js", "demo-core.js", "index.html", "presets.js", "replay-btc-usd-100-weekly-5y.svg", "replay-data.js", "replay.js", "simulator.js", "styles.css", "tabs.js"]);
+  assert.deepStrictEqual(demoFs.readdirSync(out).sort(), ["app.js", "demo-core.js", "export.js", "index.html", "presets.js", "replay-btc-usd-100-weekly-5y.svg", "replay-data.js", "replay.js", "simulator.js", "styles.css", "tabs.js"]);
   demoFs.rmSync(out, { recursive: true, force: true });
+});
+
+/** Run demo/tabs.js against a tiny fake page, to test deep links and keyboard navigation. */
+function loadTabsPage(hash) {
+  const names = ["simulator", "coach", "replay"];
+  const panels = {};
+  const listeners = {};
+  const tabs = names.map((name) => {
+    panels[`panel-${name}`] = { hidden: true };
+    const attrs = { "data-hash": name, "aria-controls": `panel-${name}`, "aria-selected": "false" };
+    const tab = {
+      name, tabIndex: -1, listeners: {}, focused: false,
+      getAttribute: (k) => attrs[k], setAttribute: (k, v) => { attrs[k] = v; },
+      addEventListener: (type, fn) => { tab.listeners[type] = fn; },
+      focus: () => { tab.focused = true; }
+    };
+    return tab;
+  });
+  const page = {
+    tabs, panels, urls: [],
+    location: { hash, pathname: "/dca-shock-bot/", search: "" },
+    key(tab, key) {
+      let prevented = false;
+      tab.listeners.keydown({ key, preventDefault: () => { prevented = true; } });
+      return prevented;
+    },
+    selected: () => tabs.filter((t) => t.getAttribute("aria-selected") === "true").map((t) => t.name),
+    visible: () => Object.entries(panels).filter(([, p]) => !p.hidden).map(([id]) => id),
+    changeHash(next) { page.location.hash = next; listeners.hashchange(); }
+  };
+  const sandbox = {
+    document: { querySelectorAll: () => tabs, getElementById: (id) => panels[id], dispatchEvent: () => {} },
+    window: { addEventListener: (type, fn) => { listeners[type] = fn; } },
+    location: page.location,
+    history: { replaceState: (a, b, url) => { page.urls.push(url); page.location.hash = url.includes("#") ? url.slice(url.indexOf("#")) : ""; } },
+    CustomEvent: function CustomEvent() {}
+  };
+  demoVm.runInNewContext(demoFs.readFileSync("./demo/tabs.js", "utf8"), sandbox, { filename: "tabs.js" });
+  return page;
+}
+
+test("Demo tabs: the page opens on Simulator, #simulator, #coach and #replay are deep links", () => {
+  for (const [hash, tab] of [["", "simulator"], ["#simulator", "simulator"], ["#coach", "coach"], ["#replay", "replay"], ["#nope", "simulator"]]) {
+    const page = loadTabsPage(hash);
+    assert.deepStrictEqual(page.selected(), [tab], `hash "${hash}"`);
+    assert.deepStrictEqual(page.visible(), [`panel-${tab}`], `only the ${tab} panel shows for "${hash}"`);
+    assert.strictEqual(page.tabs.find((t) => t.name === tab).tabIndex, 0);
+    assert.strictEqual(page.location.hash, hash, "opening a link does not rewrite it");
+  }
+  const page = loadTabsPage("#replay");
+  page.changeHash("#coach");
+  assert.deepStrictEqual(page.selected(), ["coach"], "following a link inside the page switches tabs");
+});
+
+test("Demo tabs: arrow keys, Home and End move between tabs; Simulator keeps the clean URL", () => {
+  const page = loadTabsPage("");
+  const [sim, coach, replay] = page.tabs;
+  assert(page.key(sim, "ArrowRight"), "arrow keys are handled");
+  assert.deepStrictEqual(page.selected(), ["coach"]);
+  assert(coach.focused, "focus follows the keyboard");
+  assert.strictEqual(page.location.hash, "#coach");
+  page.key(coach, "ArrowRight");
+  assert.deepStrictEqual(page.selected(), ["replay"]);
+  assert.strictEqual(page.location.hash, "#replay");
+  page.key(replay, "ArrowRight");
+  assert.deepStrictEqual(page.selected(), ["simulator"], "wraps to the first tab");
+  assert.strictEqual(page.urls[page.urls.length - 1], "/dca-shock-bot/", "Simulator goes back to the page's own URL");
+  page.key(sim, "ArrowLeft");
+  assert.deepStrictEqual(page.selected(), ["replay"], "wraps to the last tab");
+  page.key(replay, "Home");
+  assert.deepStrictEqual(page.selected(), ["simulator"]);
+  page.key(sim, "End");
+  assert.deepStrictEqual(page.selected(), ["replay"]);
+  assert(!page.key(sim, "a"), "other keys are left alone");
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2510,6 +2590,130 @@ test("Demo page: Replay has its own #replay tab and panel, hidden until chosen",
   assert(/CC BY-NC 4\.0/.test(html), "license stated on the page");
   const replayPanel = html.slice(html.indexOf('id="panel-replay"'), html.indexOf("site-footer"));
   assert(/Historical result/.test(replayPanel) && !/Illustrative/.test(replayPanel), "Replay is labelled historical, not illustrative");
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Simulator "Download image" (src/sim/image.js, demo/simulator.js)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const IMG_FORM = { amount: "137.25", cadence: "weekly", years: "10", returnPct: "7", feePct: "0", inflationPct: "2.5", crash: true, crashSize: "30", crashYear: "3", currency: "usd" };
+
+function imageFor(form, options) {
+  const Sim = loadDemoSimulator();
+  const result = Sim.simulatorDemoView(form);
+  assert(result.ok);
+  const image = Sim.simulatorImage(result, options);
+  assert(image.ok, image.error);
+  return { Sim, result, image };
+}
+
+/** Every piece of visible text in an SVG string, plus its <title>. */
+function svgTexts(svg) {
+  return [...svg.matchAll(/<(?:text|title)\b[^>]*>([^<]*)<\/(?:text|title)>/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+}
+
+test("Simulator image, private by default: no exact contribution, balance or currency amount anywhere", () => {
+  for (const crash of [true, false]) {
+    for (const currency of ["usd", "chf"]) {
+      const form = { ...IMG_FORM, crash, currency };
+      const { result, image } = imageFor(form);
+      assert.strictEqual(image.amounts, false);
+      const sim = result.sim;
+      const exact = [sim.contributed, sim.finalValue, sim.inflationAdjusted, result.comparison && result.comparison.sim.finalValue, 137.25]
+        .filter((v) => v !== null).flatMap((v) => [String(Math.round(v)), v.toFixed(2), Math.round(v).toLocaleString("en-US")]);
+      const text = svgTexts(image.svg).join("\n");
+      for (const needle of exact) assert(!image.svg.includes(needle), `SVG holds ${needle}`);
+      assert(!/[$€£¥]|CHF|USD|EUR|GBP|JPY/.test(text), "no currency symbol or code in any text");
+      assert(!/\d{1,3}(,\d{3})+/.test(text) && !/\d{4,}/.test(text), "no thousands-formatted or long numbers in any text");
+      assert(!/<metadata|<desc|<script|<image|href=|data-|<style|\sstyle=/.test(image.svg), "no metadata, scripts, images or styles");
+      assert(!/137|71370|2\.5/.test(text), "no contribution or inflation text");
+      assert(/Illustrative, not a prediction/.test(text) && /waltermustang\.github\.io\/dca-shock-bot\/#simulator/.test(text));
+      assert(/Index: money put in by the end = 100/.test(text) && /Exact amounts hidden/.test(text));
+      assert(/7%\/yr return/.test(text) && /Weekly contributions for 10 years/.test(text), "assumptions and timeline");
+      assert.strictEqual(/Same plan|Crash effect/.test(text), crash, "comparison wording only when a crash is on");
+      assert.strictEqual(image.fileName, "dca-simulator-plan-private.png", "the file name holds no amount");
+      assert.deepStrictEqual(svgTexts(image.svg), svgTexts(imageFor(form).image.svg), "deterministic");
+    }
+  }
+});
+
+test("Simulator image, private: the same shape gives the same image whatever the amount or currency", () => {
+  const a = imageFor({ ...IMG_FORM, amount: "137.25", currency: "usd" }).image.svg;
+  const b = imageFor({ ...IMG_FORM, amount: "5", currency: "chf" }).image.svg;
+  const c = imageFor({ ...IMG_FORM, amount: "99999", currency: "jpy" }).image.svg;
+  assert.strictEqual(a, b, "the image cannot reveal the contribution");
+  assert.strictEqual(a, c);
+  const exact = (amount) => imageFor({ ...IMG_FORM, amount }, { amounts: true }).image.svg;
+  assert.notStrictEqual(exact("137.25"), exact("5"), "opting in does show the amounts");
+});
+
+test("Simulator image, private: values are indexed to the money put in", () => {
+  const { result, image } = imageFor(IMG_FORM);
+  const m = image.model;
+  const last = m.points[m.points.length - 1];
+  assertClose(last.contributed, 100, 1e-9);
+  assertClose(last.balance, (result.sim.finalValue / result.sim.contributed) * 100, 1e-9);
+  assertClose(last.noCrash, (result.comparison.sim.finalValue / result.sim.contributed) * 100, 1e-9);
+  assert.deepStrictEqual(plain(m.stats.map((s) => s.value)), ["100.0", "127.0", "143.0", "−11.2%"]);
+  assert.strictEqual(result.sim.contributed, result.view.chart.points[result.view.chart.points.length - 1].contributed);
+  assert.strictEqual(m.symbol, null, "an index axis, not a currency axis");
+});
+
+test("Simulator image, private, crash off: the regular plan, with no crash comparison", () => {
+  const { image } = imageFor({ ...IMG_FORM, crash: false });
+  const text = svgTexts(image.svg).join("\n");
+  assert(!/Same plan|Crash effect|−30%|crash in year/.test(text), "nothing about a crash comparison");
+  assert.strictEqual((image.svg.match(/<polyline/g) || []).length, 2, "only the plan and the money put in");
+  assert(!image.svg.includes("#15803d") && !image.svg.includes("#c2410c"), "no no-crash line or crash marker");
+  assert.deepStrictEqual(plain(image.model.stats.map((s) => s.label)), ["Money put in (index)", "Ending balance (index)", "Growth on money put in"]);
+  assert(/no crash/.test(image.model.headline));
+});
+
+test("Simulator image, private, crash on: the no-crash comparison and the crash marker are drawn", () => {
+  const { image } = imageFor(IMG_FORM);
+  const text = svgTexts(image.svg).join("\n");
+  assert(/Same plan without the crash/.test(text) && /Crash effect on the ending balance/.test(text) && /−30% crash in year 3/.test(text));
+  assert.strictEqual((image.svg.match(/<polyline/g) || []).length, 3);
+  assert(image.svg.includes("#c2410c"), "crash marker");
+});
+
+test("Simulator image, opt-in: exact amounts are right, with crash on and off", () => {
+  const on = imageFor(IMG_FORM, { amounts: true });
+  const t = svgTexts(on.image.svg).join("\n");
+  assert.strictEqual(on.image.amounts, true);
+  assert(t.includes("$137.25 every week for 10 years"), "contribution keeps its cents");
+  assert.deepStrictEqual(plain(on.image.model.stats.map((s) => s.value)), ["$71,370", "$90,644", "$102,087", "−$11,443 (−11.2%)"]);
+  assert.deepStrictEqual(plain(on.image.model.stats.map((s) => s.value).slice(0, 3)), [on.result.view.contributed, on.result.view.ending, on.result.view.crash.withoutCrash]);
+  assert(/\$150k|\$100k/.test(t), "money axis");
+  assert(/Amounts in USD, a label only/.test(t) && /Exact amounts are included/.test(t) && !/Exact amounts hidden/.test(t));
+  assert.strictEqual(on.image.fileName, "dca-simulator-plan-amounts.png");
+  const off = imageFor({ ...IMG_FORM, crash: false, currency: "chf" }, { amounts: true });
+  const t2 = svgTexts(off.image.svg).join("\n");
+  assert(t2.includes("CHF 137.25 every week") && !/Same plan|Crash effect/.test(t2));
+  assert.deepStrictEqual(plain(off.image.model.stats.map((s) => s.value)), ["CHF 71,370", "CHF 102,087", "+CHF 30,717"]);
+  assert.strictEqual((off.image.svg.match(/<polyline/g) || []).length, 2);
+  // Monthly plans and whole contributions.
+  const monthly = imageFor({ ...IMG_FORM, cadence: "monthly", amount: "500", crash: false }, { amounts: true });
+  assert(svgTexts(monthly.image.svg).join("\n").includes("$500 every month for 10 years"));
+});
+
+test("Simulator image: nothing to export for an invalid form or a zero contribution", () => {
+  const Sim = loadDemoSimulator();
+  assert.strictEqual(Sim.simulatorImage(Sim.simulatorDemoView({ ...IMG_FORM, amount: "abc" })).ok, false);
+  assert.strictEqual(Sim.simulatorImage(null).ok, false);
+  const zero = Sim.simulatorImage(Sim.simulatorDemoView({ ...IMG_FORM, amount: "0" }));
+  assert(!zero.ok && /above 0/.test(zero.error));
+});
+
+test("Simulator image: the page has a preview with a private default and an explicit amounts switch", () => {
+  const html = demoFs.readFileSync("./demo/index.html", "utf8");
+  assert(/id="sim-share-open"[^>]*aria-expanded="false"[^>]*>🖼️ Download image</.test(html));
+  assert(/id="sim-share"[^>]*hidden/.test(html), "preview closed until asked for");
+  assert(/<input id="sim-share-amounts" type="checkbox"(?![^>]*checked)[^>]*>/.test(html), "amounts are off by default");
+  assert(/Show exact amounts in the image/.test(html));
+  const js = demoFs.readFileSync("./demo/simulator.js", "utf8");
+  assert(/shareAmounts\.checked = false; \/\/ every preview starts private/.test(js), "each preview opens private");
+  assert(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie/.test(js + demoFs.readFileSync("./demo/export.js", "utf8")), "no uploads or saved plans");
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>DCA Shock Bot demo: Coach, Simulator and Replay</title>
   <link rel="stylesheet" href="styles.css">
@@ -14,83 +14,13 @@
       <p class="eyebrow">Browser demo · no Telegram needed</p>
       <h1>DCA Shock Bot</h1>
       <div class="tabs" role="tablist" aria-label="Demo tools">
-        <button type="button" class="tab" role="tab" id="tab-coach" aria-controls="panel-coach" aria-selected="true" data-hash="coach">🧭 Coach</button>
-        <button type="button" class="tab" role="tab" id="tab-simulator" aria-controls="panel-simulator" aria-selected="false" tabindex="-1" data-hash="simulator">📈 Simulator</button>
+        <button type="button" class="tab" role="tab" id="tab-simulator" aria-controls="panel-simulator" aria-selected="true" data-hash="simulator">📈 Simulator</button>
+        <button type="button" class="tab" role="tab" id="tab-coach" aria-controls="panel-coach" aria-selected="false" tabindex="-1" data-hash="coach">🧭 Coach</button>
         <button type="button" class="tab" role="tab" id="tab-replay" aria-controls="panel-replay" aria-selected="false" tabindex="-1" data-hash="replay">🕰️ Replay</button>
       </div>
     </header>
 
-    <section class="panel" id="panel-coach" role="tabpanel" aria-labelledby="tab-coach">
-    <div class="intro">
-      <h2 class="panel-title">🧭 DCA Coach</h2>
-      <p>Will a monthly contribution reach your savings goal? The same calculation as <code>/coach</code> in the Telegram bot, running entirely in your browser.</p>
-    </div>
-
-    <form id="coach-form" class="card form" novalidate>
-      <div class="field" id="scenario-field" hidden>
-        <label for="scenario">Scenario preset</label>
-        <select id="scenario" name="scenario">
-          <option value="">Default CHF example</option>
-        </select>
-        <p class="hint">Selecting a preset replaces the inputs below. You can edit them again.</p>
-      </div>
-      <div class="field">
-        <label for="target">Savings goal <span class="unit">CHF</span></label>
-        <input id="target" name="target" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="100000" aria-describedby="target-hint target-note target-error">
-        <p class="hint" id="target-hint">Digits only, with a dot for cents: <span class="example">1000.50</span></p>
-        <p class="note" id="target-note" aria-live="polite"></p>
-        <p class="error" id="target-error" aria-live="polite"></p>
-      </div>
-      <div class="field">
-        <label for="monthly">Monthly contribution <span class="unit">CHF</span></label>
-        <input id="monthly" name="monthly" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="500" aria-describedby="monthly-hint monthly-note monthly-error">
-        <p class="hint" id="monthly-hint">Digits only, with a dot for cents: <span class="example">1000.50</span></p>
-        <p class="note" id="monthly-note" aria-live="polite"></p>
-        <p class="error" id="monthly-error" aria-live="polite"></p>
-      </div>
-      <div class="field">
-        <label for="deadline">Years to reach it</label>
-        <input id="deadline" name="deadline" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="10" aria-describedby="deadline-error">
-        <p class="error" id="deadline-error" aria-live="polite"></p>
-      </div>
-      <label class="toggle" for="crash">
-        <input id="crash" name="crash" type="checkbox" role="switch" checked>
-        <span class="toggle-track" aria-hidden="true"></span>
-        <span>Show crash scenario <span class="muted" id="crash-assumption">(−30% at year 3)</span></span>
-      </label>
-    </form>
-
-    <section id="results" class="results" aria-live="polite" aria-labelledby="results-heading">
-      <h2 class="section-label" id="results-heading">Illustrative results <span class="muted">· not a prediction</span></h2>
-      <article class="card result" id="baseline-card">
-        <p class="result-label">Projected balance <span class="tag" id="baseline-tag"></span></p>
-        <p class="big" id="baseline-balance"></p>
-        <p class="gap" id="baseline-gap"></p>
-        <p class="muted" id="contributed"></p>
-      </article>
-
-      <article class="card result" id="topup-card">
-        <p class="result-label">Monthly amount needed</p>
-        <p class="big" id="topup-amount"></p>
-        <p id="topup-detail"></p>
-      </article>
-
-      <article class="card result" id="crash-card" hidden>
-        <p class="result-label">With a crash <span class="tag" id="crash-tag"></span></p>
-        <p class="big" id="crash-balance"></p>
-        <p class="gap" id="crash-gap"></p>
-      </article>
-
-      <p class="card invalid" id="invalid" hidden>Fix the highlighted value to see results.</p>
-    </section>
-
-    <div class="notes">
-      <p><strong>Illustrative results, not predictions or financial advice.</strong> The baseline rate and crash assumptions are shown above. Nominal values: no inflation, fees or taxes. CHF is a display label; nothing is converted.</p>
-      <p>Want the full Coach, with the lower-return scenario and a longer-timeline option? Send <code>/coach</code> to <a href="https://t.me/DcaShockBot" rel="noopener noreferrer">@DcaShockBot</a> on Telegram.</p>
-    </div>
-    </section>
-
-    <section class="panel" id="panel-simulator" role="tabpanel" aria-labelledby="tab-simulator" hidden>
+    <section class="panel" id="panel-simulator" role="tabpanel" aria-labelledby="tab-simulator">
       <div class="intro">
         <h2 class="panel-title">📈 DCA Simulator</h2>
         <p>See how regular contributions might grow, and what one market crash could do to them. The same simulation as <code>/dca</code> in the Telegram bot, running entirely in your browser.</p>
@@ -207,6 +137,27 @@
               <p class="muted" id="sim-real-detail"></p>
             </article>
           </div>
+
+          <div class="downloads share-actions">
+            <button type="button" class="button" id="sim-share-open" aria-expanded="false" aria-controls="sim-share">🖼️ Download image</button>
+            <p class="note" id="sim-share-hint" aria-live="polite"></p>
+          </div>
+          <section class="card share-card" id="sim-share" aria-labelledby="sim-share-title" hidden>
+            <h3 class="share-title" id="sim-share-title" tabindex="-1">Image preview</h3>
+            <img class="replay-chart" id="sim-share-preview" width="1200" height="675" alt="Preview of the image you can download: your hypothetical plan as a chart with its assumptions">
+            <label class="toggle" for="sim-share-amounts">
+              <input id="sim-share-amounts" type="checkbox" role="switch">
+              <span class="toggle-track" aria-hidden="true"></span>
+              <span>Show exact amounts in the image</span>
+            </label>
+            <p class="note" id="sim-share-privacy" aria-live="polite"></p>
+            <div class="downloads">
+              <button type="button" class="button" id="sim-share-png">Download PNG</button>
+              <button type="button" class="button secondary" id="sim-share-svg">SVG</button>
+              <button type="button" class="button secondary" id="sim-share-close">Close</button>
+            </div>
+            <p class="note" id="sim-share-note" aria-live="polite"></p>
+          </section>
         </div>
         <p class="card invalid" id="sim-invalid" hidden>Fix the highlighted value to see results.</p>
       </section>
@@ -215,6 +166,76 @@
         <p><strong>Illustrative results, not predictions or financial advice.</strong> A constant assumed return, compounded every week or month, with at most one crash. No taxes; fees as you set them. Balances are nominal; only "today's money" is adjusted for inflation. The currency is a display label; nothing is converted.</p>
         <p>Presets use the bot's <code>/base</code>, <code>/bull</code> and <code>/pain</code> values. Want buttons, ETF presets and saved scenarios? Send <code>/dca</code> to <a href="https://t.me/DcaShockBot" rel="noopener noreferrer">@DcaShockBot</a> on Telegram.</p>
       </div>
+    </section>
+
+    <section class="panel" id="panel-coach" role="tabpanel" aria-labelledby="tab-coach" hidden>
+    <div class="intro">
+      <h2 class="panel-title">🧭 DCA Coach</h2>
+      <p>Will a monthly contribution reach your savings goal? The same calculation as <code>/coach</code> in the Telegram bot, running entirely in your browser.</p>
+    </div>
+
+    <form id="coach-form" class="card form" novalidate>
+      <div class="field" id="scenario-field" hidden>
+        <label for="scenario">Scenario preset</label>
+        <select id="scenario" name="scenario">
+          <option value="">Default CHF example</option>
+        </select>
+        <p class="hint">Selecting a preset replaces the inputs below. You can edit them again.</p>
+      </div>
+      <div class="field">
+        <label for="target">Savings goal <span class="unit">CHF</span></label>
+        <input id="target" name="target" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="100000" aria-describedby="target-hint target-note target-error">
+        <p class="hint" id="target-hint">Digits only, with a dot for cents: <span class="example">1000.50</span></p>
+        <p class="note" id="target-note" aria-live="polite"></p>
+        <p class="error" id="target-error" aria-live="polite"></p>
+      </div>
+      <div class="field">
+        <label for="monthly">Monthly contribution <span class="unit">CHF</span></label>
+        <input id="monthly" name="monthly" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="500" aria-describedby="monthly-hint monthly-note monthly-error">
+        <p class="hint" id="monthly-hint">Digits only, with a dot for cents: <span class="example">1000.50</span></p>
+        <p class="note" id="monthly-note" aria-live="polite"></p>
+        <p class="error" id="monthly-error" aria-live="polite"></p>
+      </div>
+      <div class="field">
+        <label for="deadline">Years to reach it</label>
+        <input id="deadline" name="deadline" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="10" aria-describedby="deadline-error">
+        <p class="error" id="deadline-error" aria-live="polite"></p>
+      </div>
+      <label class="toggle" for="crash">
+        <input id="crash" name="crash" type="checkbox" role="switch" checked>
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span>Show crash scenario <span class="muted" id="crash-assumption">(−30% at year 3)</span></span>
+      </label>
+    </form>
+
+    <section id="results" class="results" aria-live="polite" aria-labelledby="results-heading">
+      <h2 class="section-label" id="results-heading">Illustrative results <span class="muted">· not a prediction</span></h2>
+      <article class="card result" id="baseline-card">
+        <p class="result-label">Projected balance <span class="tag" id="baseline-tag"></span></p>
+        <p class="big" id="baseline-balance"></p>
+        <p class="gap" id="baseline-gap"></p>
+        <p class="muted" id="contributed"></p>
+      </article>
+
+      <article class="card result" id="topup-card">
+        <p class="result-label">Monthly amount needed</p>
+        <p class="big" id="topup-amount"></p>
+        <p id="topup-detail"></p>
+      </article>
+
+      <article class="card result" id="crash-card" hidden>
+        <p class="result-label">With a crash <span class="tag" id="crash-tag"></span></p>
+        <p class="big" id="crash-balance"></p>
+        <p class="gap" id="crash-gap"></p>
+      </article>
+
+      <p class="card invalid" id="invalid" hidden>Fix the highlighted value to see results.</p>
+    </section>
+
+    <div class="notes">
+      <p><strong>Illustrative results, not predictions or financial advice.</strong> The baseline rate and crash assumptions are shown above. Nominal values: no inflation, fees or taxes. CHF is a display label; nothing is converted.</p>
+      <p>Want the full Coach, with the lower-return scenario and a longer-timeline option? Send <code>/coach</code> to <a href="https://t.me/DcaShockBot" rel="noopener noreferrer">@DcaShockBot</a> on Telegram.</p>
+    </div>
     </section>
 
     <section class="panel" id="panel-replay" role="tabpanel" aria-labelledby="tab-replay" hidden>
@@ -278,6 +299,7 @@
   </main>
   <script src="demo-core.js"></script>
   <script src="replay-data.js"></script>
+  <script src="export.js"></script>
   <script src="tabs.js"></script>
   <script src="presets.js"></script>
   <script src="app.js"></script>

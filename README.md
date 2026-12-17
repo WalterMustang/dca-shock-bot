@@ -7,7 +7,7 @@
 DCA Shock Bot is a Telegram bot that simulates dollar-cost averaging (DCA) with market-crash scenarios, so you can see how regular contributions might hold up when markets fall.
 Try it to stress-test a plan in under a minute, compare ETF presets side by side, or ask `/coach` whether a monthly contribution will reach a savings target.
 
-### [🧭 Try DCA Coach in your browser](https://waltermustang.github.io/dca-shock-bot/) · [Good first issues](https://github.com/WalterMustang/dca-shock-bot/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
+### [🧭 Try DCA Coach in your browser](https://waltermustang.github.io/dca-shock-bot/#coach) · [Good first issues](https://github.com/WalterMustang/dca-shock-bot/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
 
 No Telegram or sign-up needed: check whether a monthly contribution reaches a savings goal, right on your phone.
 
@@ -58,7 +58,7 @@ Nominal values: no inflation, fees or taxes. Currency is a display setting, not 
 
 ### Browser demo (no Telegram)
 
-[Open the live demo](https://waltermustang.github.io/dca-shock-bot/). `demo/` is a static, mobile-friendly page with three tabs. **Coach** (the default) runs this same Coach example in the browser: edit the goal, monthly amount and years, and toggle the crash scenario. It shows the projected balance, the gap to the goal and the monthly amount needed to the cent, using the selected scenario's assumptions (Coach's defaults for the CHF example). Results are illustrative. There is no backend, account, API key, analytics or saved plan.
+[Open the live demo](https://waltermustang.github.io/dca-shock-bot/). `demo/` is a static, mobile-friendly page with three tabs: **Simulator** (the default), **Coach** ([`#coach`](https://waltermustang.github.io/dca-shock-bot/#coach)) and **Replay** ([`#replay`](https://waltermustang.github.io/dca-shock-bot/#replay)); each can be linked directly. **Coach** runs this same Coach example in the browser: edit the goal, monthly amount and years, and toggle the crash scenario. It shows the projected balance, the gap to the goal and the monthly amount needed to the cent, using the selected scenario's assumptions (Coach's defaults for the CHF example). Results are illustrative. There is no backend, account, API key, analytics or saved plan.
 
 ```sh
 npm run build:demo   # writes demo/dist/
@@ -67,9 +67,11 @@ npm run demo         # builds, then serves http://localhost:8080/
 
 Amounts take plain digits with a dot for cents (`1000.50`). The demo also reads unambiguous phone input such as `500,50` or `1’000` and says how it read it. It refuses `1,000` or `1.000`, which could mean a thousand or one, instead of guessing. Telegram's `/coach` parser is unchanged. **[Simulator](https://waltermustang.github.io/dca-shock-bot/#simulator)** is the browser version of `/dca`: set a weekly or monthly contribution, years and an assumed annual return (fees and inflation under Advanced), or start from the bot's Base, Bull and Pain presets. It charts money contributed against the projected balance. With an optional crash, it overlays the same plan without the crash and shows the difference. Balances are nominal; the inflation-adjusted figure is labelled separately. Out-of-range values are limited exactly as `/dca` limits them, with a note saying so.
 
+**Download image** (Simulator) previews, then saves, a PNG or SVG of your own hypothetical plan: the timeline, the assumptions, the demo link and an "Illustrative, not a prediction" label, plus the same plan without the crash only when a crash is on. It is private by default: the chart is indexed (money put in by the end = 100) with no currency axis, and no contribution, balance or currency amount appears in the image text, the SVG or the file. Exact amounts appear only if you switch on "Show exact amounts in the image" in the preview, which starts off each time. The image is made in your browser; nothing is uploaded or saved.
+
 **[Replay](https://waltermustang.github.io/dca-shock-bot/#replay)** is historical, not illustrative: it replays $100 of BTC/USD bought every Monday from 4 Jan 2021 to 29 Dec 2025 (261 buys) on real past prices, price only, and offers the chart as an SVG or PNG download stating the dates, amount, data source, result and demo URL. The prices are [Coin Metrics Community Data](https://github.com/coinmetrics/data) at a pinned commit and are **not MIT licensed**: they are CC BY-NC 4.0 (non-commercial, with attribution). See [data/replay/README.md](data/replay/README.md) for the license, the import command and how to add another dataset; the replay logic in `src/replay/` does not depend on any one dataset.
 
-You can also open `demo/dist/index.html` directly. Coach and Simulator use the bot's own calculations, and the charts are drawn in the browser: `scripts/build-demo.js` bundles `src/coach/core.js`, `src/sim/demo.js`, `src/replay/demo.js` and the `src/` modules they need, never `index.js` or Telegraf. It also writes `replay-data.js` from `data/replay/` and the downloadable replay chart.
+You can also open `demo/dist/index.html` directly (PNG export needs http(s); from a file the SVG download still works). Coach and Simulator use the bot's own calculations, and the charts are drawn in the browser: `scripts/build-demo.js` bundles `src/coach/core.js`, `src/sim/demo.js`, `src/replay/demo.js` and the `src/` modules they need, never `index.js` or Telegraf. It also writes `replay-data.js` from `data/replay/` and the downloadable replay chart.
 
 #### Customize Coach presets in a fork
 

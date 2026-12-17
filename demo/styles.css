@@ -270,3 +270,13 @@ code { font-size: 0.95em; }
 @media (prefers-reduced-motion: reduce) {
   .toggle-track, .toggle-track::after { transition: none; }
 }
+
+.share-actions { margin: 0.9rem 0; align-items: center; }
+.share-actions .note { margin: 0; }
+.share-card { margin: 0 0 0.9rem; }
+.share-title { margin: 0 0 0.4rem; font-size: 1.05rem; }
+.share-title:focus { outline: none; }
+.share-card .toggle { margin: 0.4rem 0; }
+.button:disabled { opacity: 0.5; cursor: not-allowed; }
+.share-card .note { color: var(--muted); font-size: 0.92rem; margin: 0.4rem 0 0.9rem; }
+.share-card .downloads { margin-top: 0.2rem; }

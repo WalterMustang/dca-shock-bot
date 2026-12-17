@@ -4,7 +4,8 @@
 // through the bot's clampParams and simulateDCA, and formatted with the bot's formatMoney.
 // Must stay free of Node and Telegram APIs: scripts/build-demo.js bundles it for the browser.
 
-const { PRESETS, DEFAULTS, LIMITS, CURRENCIES } = require("../config");
+const { PRESETS, DEFAULTS, LIMITS, CURRENCIES, DEMO_URL } = require("../config");
+const { renderSimulatorImageSvg } = require("./image");
 const coachCore = require("../coach/core");
 const parsing = require("../parsing/commands");
 const formatting = require("../ui/formatting");
@@ -208,6 +209,94 @@ function simulatorDemoView(form) {
   return { ok: true, params, sim, comparison, notes, view };
 }
 
+const formatMoney = (x, code) => formatting.formatMoney(x, code, { CURRENCIES, locale: "en-US" });
+const minus = (text) => String(text).replace("-", "−");
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/**
+ * The image behind "Download image" for the plan in `result` (a simulatorDemoView result).
+ *
+ * By default it is private: the chart is indexed (money put in by the end = 100) and nothing
+ * in it, text or metadata, is an exact contribution or balance. `amounts: true` is the
+ * visitor's explicit opt-in to exact amounts. The no-crash line and its stats appear only
+ * when the plan has a crash.
+ *
+ * @param {object} result From simulatorDemoView
+ * @param {{amounts?:boolean}} [options]
+ * @returns {{ok:false, error:string}|{ok:true, amounts:boolean, fileName:string, svg:string, model:object}}
+ */
+function simulatorImage(result, options = {}) {
+  if (!result || !result.ok) return { ok: false, error: "Fix the highlighted value to make an image." };
+  const amounts = options.amounts === true;
+  const { view, params, sim, comparison } = result;
+  const pts = view.chart.points;
+  const base = pts[pts.length - 1].contributed;
+  if (!(base > 0) || !(sim.contributed > 0)) return { ok: false, error: "Add a contribution above 0 to make an image." };
+
+  // Indexed: every value divided by the money put in by the end, times 100.
+  const k = amounts ? 1 : 100 / base;
+  const idx = (v) => (Math.round((v / sim.contributed) * 1000) / 10).toFixed(1);
+  const pct = (ratio) => `${ratio < 0 ? "−" : "+"}${(Math.abs(Math.round(ratio * 1000) / 10)).toFixed(1)}%`;
+  const crash = view.crash;
+  const url = DEMO_URL.replace(/^https:\/\//, "") + "#simulator";
+
+  const assumptions = [`${minus(view.returnPct)}%/yr return`];
+  if (view.feePct > 0) assumptions.push(`${view.feePct}%/yr fee`);
+  assumptions.push(crash ? `${minus(-crash.sizePct)}% crash in year ${crash.year}` : "no crash");
+  // Whole amounts as the page shows them, but a contribution with cents keeps its cents.
+  const contribution = Number.isInteger(params.weeklyAmount)
+    ? view.contribution
+    : formatting.formatMoneyCents(params.weeklyAmount, params.currency, { CURRENCIES, locale: "en-US" });
+  const plan = amounts
+    ? `${contribution} every ${view.cadence} for ${plural(view.years, "year")}`
+    : `${view.cadence === "month" ? "Monthly" : "Weekly"} contributions for ${plural(view.years, "year")}`;
+
+  let stats;
+  if (amounts) {
+    stats = [{ label: "Money put in", value: view.contributed }, { label: "Ending balance", value: view.ending }];
+    if (crash) {
+      stats.push({ label: "Same plan, no crash", value: crash.withoutCrash });
+      stats.push({ label: "Crash effect", value: `${crash.lower ? "−" : "+"}${crash.cost} (${pct(crash.lower ? -crash.costPct / 100 : crash.costPct / 100)})` });
+    } else {
+      stats.push({ label: "Gain on money put in", value: `${sim.gains < 0 ? "−" : "+"}${formatMoney(Math.abs(sim.gains), params.currency)}` });
+    }
+  } else {
+    stats = [{ label: "Money put in (index)", value: "100.0" }, { label: "Ending balance (index)", value: idx(sim.finalValue) }];
+    if (crash) {
+      stats.push({ label: "Same plan, no crash (index)", value: idx(comparison.sim.finalValue) });
+      stats.push({ label: "Crash effect on the ending balance", value: pct(crash.lower ? -crash.costPct / 100 : crash.costPct / 100) });
+    } else {
+      stats.push({ label: "Growth on money put in", value: pct(sim.finalValue / sim.contributed - 1) });
+    }
+  }
+
+  const model = {
+    title: "My hypothetical DCA plan",
+    label: "Illustrative, not a prediction",
+    note: amounts ? "" : "Exact amounts hidden · values are indexed",
+    headline: `${plan} · ${assumptions.join(" · ")}`,
+    axisCaption: amounts ? `Amounts in ${params.currency.toUpperCase()}, a label only: nothing is converted` : "Index: money put in by the end = 100",
+    symbol: amounts ? view.symbol : null,
+    years: view.chart.years,
+    crashYear: crash ? view.chart.crashYear : null,
+    crashLabel: crash ? `−${crash.sizePct}% crash` : null,
+    points: pts.map((p) => ({
+      year: p.year,
+      contributed: p.contributed * k,
+      balance: p.balance * k,
+      noCrash: p.noCrash === null ? null : p.noCrash * k
+    })),
+    legend: { balance: "Projected balance", contributed: "Money put in", noCrash: crash ? "Same plan without the crash" : null },
+    stats,
+    footer: [
+      "Illustrative, not a prediction. A constant assumed return, compounded each " + view.cadence + "; no taxes; balances are nominal.",
+      amounts ? "Exact amounts are included because the sharer chose to show them." : "Amounts are hidden: every value is indexed so the money put in by the end is 100."
+    ],
+    url
+  };
+  return { ok: true, amounts, fileName: amounts ? "dca-simulator-plan-amounts.png" : "dca-simulator-plan-private.png", svg: renderSimulatorImageSvg(model), model };
+}
+
 function limitText(param) {
   const lim = param === "shockPct" ? { min: 0, max: -LIMITS.shockPct.min } : LIMITS[param];
   const unit = param === "years" ? " years" : param === "weeklyAmount" ? "" : "%";
@@ -218,5 +307,6 @@ module.exports = {
   PRESETS,
   presetForm,
   parseSimNumber,
-  simulatorDemoView
+  simulatorDemoView,
+  simulatorImage
 };
