@@ -78,12 +78,12 @@ function normalizeDemoAmount(text) {
 /**
  * Browser demo result for the three Coach answers, as typed.
  *
- * The plan is the bot's own planCoach with its default assumptions; this only picks the
+ * The plan is the bot's own planCoach, with optional demo assumptions; this only picks the
  * numbers the demo shows and formats them the way the Telegram reply does. Money is
  * formatted in en-US so every browser shows the same digits as the bot.
  *
  * @param {{target:string, monthly:string, deadline:string}} answers Raw text from the form
- * @param {{crash?:boolean, currency?:string}} [options]
+ * @param {{crash?:boolean, currency?:string, assumptions?:{baselineReturnPct?:number, crashYear?:number}}} [options]
  * @returns {{ok:false, errors:object}|{ok:true, plan:object, view:object}}
  */
 function coachDemoView(answers, options = {}) {
@@ -116,7 +116,7 @@ function coachDemoView(answers, options = {}) {
   if (Object.keys(errors).length > 0) return { ok: false, errors, readAs };
 
   const input = { target: values.target, monthly: values.monthly, months: values.deadline };
-  const plan = planCoach(input);
+  const plan = planCoach(input, options.assumptions);
   const deps = { CURRENCIES, locale: "en-US" };
   const centsMode = formatting.coachCentsMode(plan);
   const money = (x) => centsMode ? formatting.formatMoneyCents(x, curr, deps) : formatting.formatMoney(x, curr, deps);

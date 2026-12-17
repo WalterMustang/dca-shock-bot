@@ -1861,7 +1861,7 @@ test("coach: switching /currency mid-session leaves the current plan in its star
 
 const demoFs = require("fs");
 const demoVm = require("vm");
-const { buildCoachBundle } = require("./scripts/build-demo");
+const { buildCoachBundle, buildDemo } = require("./scripts/build-demo");
 
 /** Load the browser bundle the way a page does: a bare global object, no require or process. */
 function loadDemoCoach() {
@@ -1922,6 +1922,61 @@ test("Demo prefill is the README example and gives the bot's numbers, including 
   const telegram = coachText(buildCoachMessage(botPlan, "chf", coachMsgDeps));
   const cents = (x) => formattingModule.formatMoneyCents(x, "chf", { CURRENCIES });
   assert(telegram.includes(`Contribute more: ${cents(581.34)}/month (+${cents(81.34)})`), telegram);
+});
+
+test("A fork preset builds and supplies editable inputs and assumptions to Coach", () => {
+  const path = require("path");
+  const dir = demoFs.mkdtempSync(path.join(require("os").tmpdir(), "coach-demo-"));
+  try {
+    const file = path.join(dir, "presets.json");
+    const out = path.join(dir, "dist");
+    demoFs.writeFileSync(file, JSON.stringify([{
+      name: "Fork example", target: 75000, monthly: 450, deadline: 8,
+      baselineReturnPct: 9, crashYear: 4, crash: false
+    }]));
+    buildDemo(out, file);
+    const sandbox = {};
+    for (const asset of ["coach-core.js", "presets.js"]) {
+      demoVm.runInNewContext(demoFs.readFileSync(path.join(out, asset), "utf8"), sandbox);
+    }
+    const [preset] = sandbox.DcaCoachPresets;
+    assert.strictEqual(preset.name, "Fork example");
+    const result = sandbox.DcaCoach.coachDemoView(preset, {
+      crash: preset.crash, currency: "chf", assumptions: {
+        baselineReturnPct: preset.baselineReturnPct,
+        crashYear: preset.crashYear
+      }
+    });
+    assert(result.ok);
+    assert.strictEqual(result.view.goal, "CHF 75,000");
+    assert.strictEqual(result.view.monthly, "CHF 450");
+    assert.strictEqual(result.view.duration, "8 years");
+    assert.strictEqual(result.view.baselineReturnPct, 9);
+    assert.strictEqual(result.plan.assumptions.crashYear, 4);
+    assert.strictEqual(result.view.crash, null);
+  } finally {
+    demoFs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("A malformed fork preset names the scenario and the invalid field", () => {
+  const path = require("path");
+  const dir = demoFs.mkdtempSync(path.join(require("os").tmpdir(), "coach-demo-"));
+  try {
+    const file = path.join(dir, "presets.json");
+    const out = path.join(dir, "dist");
+    const valid = { name: "Fork example", target: 75000, monthly: 450, deadline: 8 };
+    for (const [field, value] of [
+      ["target", 0], ["monthly", -1], ["deadline", 51], ["baselineReturnPct", 4],
+      ["crashYear", null], ["crash", "yes"], ["unexpected", true]
+    ]) {
+      demoFs.writeFileSync(file, JSON.stringify([{ ...valid, [field]: value }]));
+      assert.throws(() => buildDemo(out, file), new RegExp(`Fork example.*${field}`));
+    }
+    assert(!demoFs.existsSync(out), "invalid inputs must fail before creating output");
+  } finally {
+    demoFs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("Demo formats money in en-US whatever the runtime locale", () => {

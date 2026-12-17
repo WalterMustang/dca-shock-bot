@@ -17,6 +17,13 @@
     </header>
 
     <form id="coach-form" class="card form" novalidate>
+      <div class="field" id="scenario-field" hidden>
+        <label for="scenario">Scenario preset</label>
+        <select id="scenario" name="scenario">
+          <option value="">Default CHF example</option>
+        </select>
+        <p class="hint">Selecting a preset replaces the inputs below. You can edit them again.</p>
+      </div>
       <div class="field">
         <label for="target">Savings goal <span class="unit">CHF</span></label>
         <input id="target" name="target" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="100000" aria-describedby="target-hint target-note target-error">
@@ -39,7 +46,7 @@
       <label class="toggle" for="crash">
         <input id="crash" name="crash" type="checkbox" role="switch" checked>
         <span class="toggle-track" aria-hidden="true"></span>
-        <span>Show crash scenario <span class="muted">(−30% at year 3)</span></span>
+        <span>Show crash scenario <span class="muted" id="crash-assumption">(−30% at year 3)</span></span>
       </label>
     </form>
 
@@ -68,12 +75,13 @@
     </section>
 
     <footer class="notes">
-      <p><strong>Illustrative results, not predictions or financial advice.</strong> Coach's default assumptions: 7%/yr baseline return and a one-time −30% crash at year 3. Nominal values: no inflation, fees or taxes. CHF is a display label; nothing is converted.</p>
+      <p><strong>Illustrative results, not predictions or financial advice.</strong> The baseline rate and crash assumptions are shown above. Nominal values: no inflation, fees or taxes. CHF is a display label; nothing is converted.</p>
       <p>Nothing you type is saved or sent anywhere. There is no account, tracking or server: refresh the page and it starts over.</p>
       <p>Want the full Coach, with the lower-return scenario and a longer-timeline option? Send <code>/coach</code> to <a href="https://t.me/DcaShockBot" rel="noopener noreferrer">@DcaShockBot</a> on Telegram.</p>
     </footer>
   </main>
   <script src="coach-core.js"></script>
+  <script src="presets.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -8,6 +8,8 @@
 
 const fs = require("fs");
 const path = require("path");
+const { parseCoachField } = require("../src/coach/core");
+const { COACH, COACH_ASSUMPTION_LIMITS } = require("../src/config");
 
 const ROOT = path.resolve(__dirname, "..");
 const SRC = path.join(ROOT, "src");
@@ -73,13 +75,65 @@ function buildCoachBundle() {
   );
 }
 
-function buildDemo(outDir = OUT_DIR) {
+function readPresets(file) {
+  let presets;
+  try {
+    presets = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new Error(`${path.basename(file)}: ${error.message}`, { cause: error });
+  }
+  if (!Array.isArray(presets)) throw new Error("presets.json: expected an array of scenarios");
+
+  const names = new Set(["default chf example"]);
+  const fields = ["target", "monthly", "deadline"];
+  const knownFields = ["name", ...fields, "baselineReturnPct", "crashYear", "crash"];
+  return presets.map((preset, index) => {
+    const location = `presets.json scenario ${index + 1}`;
+    if (!preset || typeof preset !== "object" || Array.isArray(preset)) {
+      throw new Error(`${location}: expected an object`);
+    }
+    const name = typeof preset.name === "string" ? preset.name.trim() : "";
+    const fail = (field, reason) => {
+      throw new Error(`${location}${name ? ` ("${name}")` : ""}, ${field}: ${reason}`);
+    };
+    if (!name || names.has(name.toLowerCase())) fail("name", "must be nonempty and unique");
+    names.add(name.toLowerCase());
+
+    for (const field of Object.keys(preset)) {
+      if (!knownFields.includes(field)) fail(field, "unknown field");
+    }
+    const selected = { name };
+    for (const field of fields) {
+      if (typeof preset[field] !== "number" || !parseCoachField(field, String(preset[field])).ok) {
+        fail(field, "expected a number accepted by Coach");
+      }
+      selected[field] = preset[field];
+    }
+    for (const field of ["baselineReturnPct", "crashYear"]) {
+      const value = Object.hasOwn(preset, field) ? preset[field] : COACH[field];
+      const { min, max } = COACH_ASSUMPTION_LIMITS[field];
+      if (!Number.isInteger(value) || value < min || value > max) {
+        fail(field, `expected a whole number from ${min} to ${max}`);
+      }
+      selected[field] = value;
+    }
+    if (Object.hasOwn(preset, "crash") && typeof preset.crash !== "boolean") {
+      fail("crash", "expected true or false");
+    }
+    selected.crash = preset.crash ?? true;
+    return selected;
+  });
+}
+
+function buildDemo(outDir = OUT_DIR, presetsFile = path.join(DEMO_DIR, "presets.json")) {
+  const presets = readPresets(presetsFile);
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
   for (const name of STATIC_FILES) {
     fs.copyFileSync(path.join(DEMO_DIR, name), path.join(outDir, name));
   }
   fs.writeFileSync(path.join(outDir, "coach-core.js"), buildCoachBundle());
+  fs.writeFileSync(path.join(outDir, "presets.js"), `globalThis.DcaCoachPresets = ${JSON.stringify(presets)};\n`);
   return outDir;
 }
 

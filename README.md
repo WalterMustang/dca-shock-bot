@@ -58,7 +58,7 @@ Nominal values: no inflation, fees or taxes. Currency is a display setting, not 
 
 ### Browser demo (no Telegram)
 
-[Open the live demo](https://waltermustang.github.io/dca-shock-bot/). `demo/` is a static, mobile-friendly page that runs this same Coach example in the browser: edit the goal, monthly amount and years, and toggle the crash scenario. It shows the projected balance, the gap to the goal and the monthly amount needed to the cent, using Coach's default assumptions. Results are illustrative. There is no backend, account, API key, analytics or saved plan.
+[Open the live demo](https://waltermustang.github.io/dca-shock-bot/). `demo/` is a static, mobile-friendly page that runs this same Coach example in the browser: edit the goal, monthly amount and years, and toggle the crash scenario. It shows the projected balance, the gap to the goal and the monthly amount needed to the cent, using the selected scenario assumptions. Results are illustrative. There is no backend, account, API key, analytics or saved plan.
 
 ```sh
 npm run build:demo   # writes demo/dist/
@@ -66,6 +66,20 @@ npm run demo         # builds, then serves http://localhost:8080/
 ```
 
 Amounts take plain digits with a dot for cents (`1000.50`). The demo also reads unambiguous phone input such as `500,50` or `1’000` and says how it read it. It refuses `1,000` or `1.000`, which could mean a thousand or one, instead of guessing. Telegram's `/coach` parser is unchanged. You can also open `demo/dist/index.html` directly. The page uses the bot's own calculation: `scripts/build-demo.js` bundles `src/coach/core.js` and the `src/` modules it needs, never `index.js` or Telegraf.
+
+#### Customize scenario presets in a fork
+
+Edit [`demo/presets.json`](demo/presets.json), then run `npm run build:demo` again.
+The checked-in **Shorter savings goal** entry is an example. Each object needs a
+unique `name` plus numeric `target` (CHF), `monthly` (CHF), and `deadline`
+(years). Optional: `baselineReturnPct` (whole 5–15), `crashYear` (whole 1–50),
+and `crash` (`true` or `false`). Omitting these uses the Coach defaults and
+shows the crash. The crash size remains −30%. Use `[]` to hide the picker.
+
+The original CHF example still loads first. Selecting a preset fills the form
+and applies its assumptions; the amounts, deadline and crash toggle remain
+editable. Invalid entries fail the build with the scenario and field. Presets
+are bundled as a local file, so opening the built HTML directly still works.
 
 ![DCA Coach browser demo on a phone](docs/demo-coach-phone.png)
 
