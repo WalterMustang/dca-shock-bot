@@ -111,3 +111,9 @@
 - Shock timing, drawdown, and goal calculator fixes merged in #33 and #34.
 - Aligned local development, CI, and the Docker image on Node.js 24 LTS.
 - Made `npm test` portable and added contributor setup and pull request guidance.
+
+## Browser demo for DCA Coach (2026-12-17)
+
+- Moved Coach constants to `src/config.js` and added `src/coach/core.js`, shared by the bot and `demo/`.
+- `npm run build:demo` bundles only `src/` modules into `demo/dist/`; tests check the README example (CHF 581.34 top-up) matches the Telegram reply.
+- Historical replay (#89) not included.

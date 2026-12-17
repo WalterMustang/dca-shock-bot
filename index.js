@@ -5,6 +5,16 @@ const { randomUUID } = require("crypto");
 const simulationModule = require("./src/sim/simulation");
 const parsingModule = require("./src/parsing/commands");
 const formattingModule = require("./src/ui/formatting");
+const coachCore = require("./src/coach/core");
+const {
+  DEFAULTS,
+  LIMITS,
+  CURRENCIES,
+  GOAL_LIMITS,
+  COACH,
+  COACH_LIMITS,
+  COACH_ASSUMPTION_LIMITS
+} = require("./src/config");
 
 // Export core functions for testing (when required as module)
 const isTestMode = process.env.NODE_ENV === "test";
@@ -105,27 +115,6 @@ const HELP_QUICK_ETF_TEXT =
 const HELP_ETF_RETURNS_TEXT =
   `VOO 10.5% | QQQ 14% | VTI 10% | BTC ${ETF_PRESETS.btc.annualReturnPct}%`;
 
-const DEFAULTS = {
-  weeklyAmount: 100,
-  years: 10,
-  annualReturnPct: 7,
-  annualFeePct: 0,
-  shockPct: null,
-  shockYear: null,
-  frequency: "weekly",  // "weekly" or "monthly"
-  inflationPct: 3,      // for real return calculation
-  currency: "usd"       // "usd", "eur", or "chf"
-};
-
-const LIMITS = {
-  weeklyAmount: { min: 0, max: 1_000_000 },
-  years: { min: 0, max: 50 },
-  annualReturnPct: { min: -100, max: 200 },
-  annualFeePct: { min: 0, max: 5 },
-  shockPct: { min: -95, max: 0 },
-  inflationPct: { min: 0, max: 20 }
-};
-
 const RATE_LIMIT = {
   command: 900,
   button: 350,
@@ -138,13 +127,6 @@ const RATE_LIMIT = {
 const FLOOD_LIMIT = {
   windowMs: 10_000,
   maxUpdates: 20
-};
-
-// Currency support
-const CURRENCIES = {
-  usd: { symbol: "$", name: "US Dollar", code: "USD" },
-  eur: { symbol: "€", name: "Euro", code: "EUR" },
-  chf: { symbol: "CHF ", name: "Swiss Franc", code: "CHF" }
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -405,8 +387,7 @@ function escHtml(s) {
  * @returns {number} Converted number or fallback
  */
 function toNum(x, fallback) {
-  const n = Number(x);
-  return Number.isFinite(n) ? n : fallback;
+  return coachCore.toNum(x, fallback);
 }
 
 /**
@@ -417,7 +398,7 @@ function toNum(x, fallback) {
  * @returns {number} Clamped value
  */
 function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
+  return coachCore.clamp(value, min, max);
 }
 
 /**
@@ -498,7 +479,7 @@ function weeklyFeeFactorFromAnnual(feePct) {
  * @returns {object} Validated and clamped parameters
  */
 function clampParams(p) {
-  return simulationModule.clampParams(p, { DEFAULTS, LIMITS, toNum, clamp, CURRENCIES });
+  return coachCore.clampParams(p);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -532,11 +513,7 @@ function clampParams(p) {
  * @returns {SimulationResult} Simulation results
  */
 function simulateDCA(params) {
-  return simulationModule.simulateDCA(params, {
-    clampParams,
-    weeklyRateFromAnnual,
-    weeklyFeeFactorFromAnnual
-  });
+  return coachCore.simulateDCA(params);
 }
 
 /**
@@ -1098,34 +1075,7 @@ bot.command("pain", async (ctx) => {
   await renderCard(ctx, userId, PRESETS.pain, { source: "preset" });
 });
 
-const GOAL_LIMITS = {
-  target: { min: 1, max: 1_000_000_000_000 },
-  years: { min: 1, max: LIMITS.years.max },
-  annualReturnPct: { min: -99, max: LIMITS.annualReturnPct.max }
-};
-
-// DCA Coach: fixed, illustrative assumptions. Not predictions.
-const COACH = {
-  baselineReturnPct: DEFAULTS.annualReturnPct,
-  lowerReturnPct: 4,
-  crashPct: -30,
-  crashYear: 3
-};
-
-// Accepted answers. Deadline is in years; the target is whole units.
-const COACH_LIMITS = {
-  target: GOAL_LIMITS.target,
-  monthly: LIMITS.weeklyAmount,
-  deadline: GOAL_LIMITS.years
-};
 const COACH_STEPS = ["target", "monthly", "deadline"];
-
-// What "Change assumptions" can set (#69). The baseline stays above the fixed lower-return
-// scenario, and positive, so a longer timeline always helps. The crash size stays fixed.
-const COACH_ASSUMPTION_LIMITS = {
-  baselineReturnPct: { min: COACH.lowerReturnPct + 1, max: 15 },
-  crashYear: { min: 1, max: LIMITS.years.max }
-};
 
 function roundTo(value, decimals) {
   const f = Math.pow(10, decimals);
@@ -1245,7 +1195,7 @@ function compareVerdict(leftName, leftValue, rightName, rightValue, curr, verb) 
  *   the rest stay as in COACH.
  */
 function planCoach(input, assumptions = {}) {
-  return simulationModule.planCoach(input, { simulateDCA, COACH: { ...COACH, ...assumptions }, LIMITS });
+  return coachCore.planCoach(input, assumptions);
 }
 
 // "ca:" opens a card with changed assumptions, "cx:" changes them on that card. Both carry the
@@ -1325,7 +1275,7 @@ function buildCoachCurrencyNotice(curr) {
 }
 
 function parseCoachField(field, text) {
-  return parsingModule.parseCoachField(field, text, { COACH_LIMITS, CURRENCIES });
+  return coachCore.parseCoachField(field, text);
 }
 
 function setCoachSession(userId, coach) {

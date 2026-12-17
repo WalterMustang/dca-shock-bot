@@ -1856,6 +1856,95 @@ test("coach: switching /currency mid-session leaves the current plan in its star
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// DCA Coach browser demo (demo/, built by scripts/build-demo.js)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const demoFs = require("fs");
+const demoVm = require("vm");
+const { buildCoachBundle } = require("./scripts/build-demo");
+
+/** Load the browser bundle the way a page does: a bare global object, no require or process. */
+function loadDemoCoach() {
+  const sandbox = {};
+  demoVm.runInNewContext(buildCoachBundle(), sandbox, { filename: "coach-core.js" });
+  return sandbox.DcaCoach;
+}
+
+/** The demo form's prefilled values, read from demo/index.html. */
+function demoPrefill() {
+  const html = demoFs.readFileSync("./demo/index.html", "utf8");
+  const value = (id) => {
+    const m = new RegExp(`<input id="${id}"[^>]*\\svalue="([^"]*)"`).exec(html);
+    assert(m, `no prefilled value for #${id}`);
+    return m[1];
+  };
+  const crash = /<input id="crash"[^>]*\schecked[\s>]/.test(html);
+  return { answers: { target: value("target"), monthly: value("monthly"), deadline: value("deadline") }, crash };
+}
+
+test("Demo bundle runs without Node or Telegram and holds only src/ modules", () => {
+  const bundle = buildCoachBundle();
+  assert(!/telegraf|index\.js|process\.env/.test(bundle), "bundle must not include the bot");
+  const ids = [...bundle.matchAll(/^ {2}"([^"]+)": \[/gm)].map((m) => m[1]).sort();
+  assert.deepStrictEqual(ids, ["src/coach/core.js", "src/config.js", "src/parsing/commands.js", "src/sim/simulation.js", "src/ui/formatting.js"]);
+  const coach = loadDemoCoach();
+  assert.strictEqual(typeof coach.coachDemoView, "function");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(coach.COACH)), COACH, "same default assumptions as the bot");
+});
+
+test("Demo prefill is the README example and agrees with Telegram, including the CHF 581.34 top-up", () => {
+  const { answers, crash } = demoPrefill();
+  assert.deepStrictEqual(answers, { target: "100000", monthly: "500", deadline: "10" });
+  assert.strictEqual(crash, true, "the crash scenario starts on, as in Telegram");
+
+  const result = loadDemoCoach().coachDemoView(answers, { crash, currency: "chf" });
+  assert(result.ok, JSON.stringify(result.errors));
+  const input = { target: 100000, monthly: 500, months: 120 };
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(result.plan)), JSON.parse(JSON.stringify(planCoach(input))), "same plan as the bot");
+
+  const v = result.view;
+  assert.strictEqual(v.topUp.status, "ok");
+  assert.strictEqual(v.topUp.monthly, "CHF 581.34");
+  assert.strictEqual(v.topUp.extra, "CHF 81.34");
+  assert.strictEqual(v.baseline.balance, "CHF 86,009");
+  assert.strictEqual(v.baseline.gap, "CHF 13,991 short");
+  assert.strictEqual(v.crash.balance, "CHF 76,368");
+  assert.strictEqual(v.crash.gap, "CHF 23,632 short");
+
+  // Every figure the demo shows appears in the Telegram reply for /coach 100000 500 10 in CHF.
+  const telegram = coachText(buildCoachMessage(planCoach(input), "chf", coachMsgDeps));
+  assert(telegram.includes(`Contribute more: ${v.topUp.monthly}/month (+${v.topUp.extra}) reaches ${v.topUp.reaches} by the same deadline`), telegram);
+  assert(telegram.includes(`${v.baseline.balance} · ${v.baseline.gap}`), telegram);
+  assert(telegram.includes(`${v.crash.balance} · ${v.crash.gap}`), telegram);
+  assert(telegram.includes(`Goal: ${v.goal} in ${v.duration}`), telegram);
+});
+
+test("Demo validates answers with the bot's Coach rules", () => {
+  const coach = loadDemoCoach();
+  const prefill = { target: "100000", monthly: "500", deadline: "10" };
+  const cases = [
+    ["target", "CHF 100000"], ["target", "0"], ["target", "1e5"], ["target", "__proto__"],
+    ["monthly", "-5"], ["monthly", "1000001"], ["monthly", "500 chf"],
+    ["deadline", "51"], ["deadline", "0.5"], ["deadline", "ten"]
+  ];
+  for (const [field, text] of cases) {
+    assert.strictEqual(parseCoachField(field, text).ok, false, `${field} ${text}`);
+    const result = coach.coachDemoView({ ...prefill, [field]: text }, { currency: "chf" });
+    assert.strictEqual(result.ok, false, `${field} ${text}`);
+    assert.deepStrictEqual(Object.keys(result.errors), [field]);
+  }
+  // Accepted forms match the bot too: grouping, cents and "years".
+  const ok = coach.coachDemoView({ target: "100,000", monthly: "500.00", deadline: "10 years" }, { crash: true, currency: "chf" });
+  assert(ok.ok);
+  assert.strictEqual(ok.view.topUp.monthly, "CHF 581.34");
+  // Crash toggle off: no crash card. A deadline before year 3: crash reported as not run.
+  assert.strictEqual(coach.coachDemoView(prefill, { crash: false, currency: "chf" }).view.crash, null);
+  assert.strictEqual(coach.coachDemoView({ ...prefill, deadline: "2" }, { crash: true, currency: "chf" }).view.crash.status, "outside");
+  // A goal the baseline reaches needs no top-up.
+  assert.strictEqual(coach.coachDemoView({ ...prefill, target: "50000" }, { currency: "chf" }).view.topUp, null);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Summary
 // ─────────────────────────────────────────────────────────────────────────────
 
