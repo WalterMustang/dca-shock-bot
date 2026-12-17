@@ -1120,6 +1120,13 @@ const COACH_LIMITS = {
 };
 const COACH_STEPS = ["target", "monthly", "deadline"];
 
+// What "Change assumptions" can set (#69). The baseline stays above the fixed lower-return
+// scenario, and positive, so a longer timeline always helps. The crash size stays fixed.
+const COACH_ASSUMPTION_LIMITS = {
+  baselineReturnPct: { min: COACH.lowerReturnPct + 1, max: 15 },
+  crashYear: { min: 1, max: LIMITS.years.max }
+};
+
 function roundTo(value, decimals) {
   const f = Math.pow(10, decimals);
   return Math.round(value * f) / f;
@@ -1232,8 +1239,77 @@ function compareVerdict(leftName, leftValue, rightName, rightValue, curr, verb) 
 // DCA Coach (private chats): target, monthly contribution, deadline
 // ─────────────────────────────────────────────────────────────────────────────
 
-function planCoach(input) {
-  return simulationModule.planCoach(input, { simulateDCA, COACH, LIMITS });
+/**
+ * @param {{target:number, monthly:number, months:number}} input
+ * @param {{baselineReturnPct?:number, crashYear?:number}} [assumptions] Changed assumptions (#69);
+ *   the rest stay as in COACH.
+ */
+function planCoach(input, assumptions = {}) {
+  return simulationModule.planCoach(input, { simulateDCA, COACH: { ...COACH, ...assumptions }, LIMITS });
+}
+
+// "ca:" opens a card with changed assumptions, "cx:" changes them on that card. Both carry the
+// whole plan, so every button reruns its own card's plan, not the latest one.
+const COACH_ASSUMPTION_PATTERN = /^(ca|cx):(\d{1,13}(?:\.\d{1,2})?):(\d{1,7}(?:\.\d{1,2})?):(\d{1,3}):(\d{1,2}):(\d{1,2}):([a-z]{3})$/;
+
+/**
+ * Callback data for a coach card's assumption buttons, or null when it would not fit
+ * Telegram's 64-byte limit.
+ */
+function coachAssumptionCallback(mode, input, assumptions, curr) {
+  const data = `${mode}:${input.target}:${input.monthly}:${input.months}:${assumptions.baselineReturnPct}:${assumptions.crashYear}:${curr}`;
+  return Buffer.byteLength(data, "utf8") <= 64 ? data : null;
+}
+
+/**
+ * Read and validate the plan in a "ca:"/"cx:" callback. Callback data can be forged, so every
+ * field is checked against the same limits as typed answers.
+ *
+ * @returns {{mode:string, input:object, assumptions:object, curr:string}|null}
+ */
+function parseCoachAssumptionCallback(data) {
+  const m = COACH_ASSUMPTION_PATTERN.exec(String(data || ""));
+  if (!m) return null;
+  const [, mode, targetText, monthlyText, monthsText, returnText, crashText, curr] = m;
+  const input = { target: Number(targetText), monthly: Number(monthlyText), months: Number(monthsText) };
+  const assumptions = { baselineReturnPct: Number(returnText), crashYear: Number(crashText) };
+  const within = (value, { min, max }) => Number.isFinite(value) && value >= min && value <= max;
+  if (!within(input.target, COACH_LIMITS.target) || !within(input.monthly, COACH_LIMITS.monthly)) return null;
+  if (input.months % 12 !== 0 || !within(input.months / 12, COACH_LIMITS.deadline)) return null;
+  if (!within(assumptions.baselineReturnPct, COACH_ASSUMPTION_LIMITS.baselineReturnPct)) return null;
+  if (!within(assumptions.crashYear, COACH_ASSUMPTION_LIMITS.crashYear)) return null;
+  if (!getOwn(CURRENCIES, curr)) return null;
+  return { mode, input, assumptions, curr };
+}
+
+/** The "Change assumptions" card: the rerun plan, what changed, and buttons to change it again. */
+function buildCoachAssumptionsCard(input, assumptions, curr) {
+  const plan = planCoach(input, assumptions);
+  const msg =
+    `⚙️ <b>Changed assumptions</b>: baseline ${assumptions.baselineReturnPct}%/yr, ` +
+    `${COACH.crashPct}% crash at year ${assumptions.crashYear}. Illustrative, not predictions.\n\n` +
+    buildCoachMessage(plan, curr);
+  // At a limit the button does nothing, instead of resending the same card.
+  const button = (label, changed) => {
+    const next = { ...assumptions, ...changed };
+    const same = next.baselineReturnPct === assumptions.baselineReturnPct && next.crashYear === assumptions.crashYear;
+    const data = same ? null : coachAssumptionCallback("cx", input, next, curr);
+    return Markup.button.callback(label, data || "noop");
+  };
+  const ret = COACH_ASSUMPTION_LIMITS.baselineReturnPct;
+  const crash = COACH_ASSUMPTION_LIMITS.crashYear;
+  const rows = [
+    [
+      button("Return -1%", { baselineReturnPct: Math.max(ret.min, assumptions.baselineReturnPct - 1) }),
+      button("Return +1%", { baselineReturnPct: Math.min(ret.max, assumptions.baselineReturnPct + 1) })
+    ],
+    [
+      button("Crash 1 yr earlier", { crashYear: Math.max(crash.min, assumptions.crashYear - 1) }),
+      button("Crash 1 yr later", { crashYear: Math.min(crash.max, assumptions.crashYear + 1) })
+    ],
+    [Markup.button.callback("🔄 New plan", "coach:new"), Markup.button.callback("✕ Close", "close")]
+  ];
+  return { plan, msg, kb: Markup.inlineKeyboard(rows) };
 }
 
 function buildCoachMessage(plan, curr) {
@@ -1353,11 +1429,17 @@ async function startCoach(ctx, userId) {
   await sendCoachPrompt(ctx, coach);
 }
 
-async function sendCoachResult(ctx, input, curr) {
-  const msg = buildCoachMessage(planCoach(input), curr);
-  const kb = Markup.inlineKeyboard([
+function coachResultKeyboard(input, curr) {
+  const change = coachAssumptionCallback("ca", input, { baselineReturnPct: COACH.baselineReturnPct, crashYear: COACH.crashYear }, curr);
+  return Markup.inlineKeyboard([
+    ...(change ? [[Markup.button.callback("⚙️ Change assumptions", change)]] : []),
     [Markup.button.callback("🔄 New plan", "coach:new"), Markup.button.callback("✕ Close", "close")]
   ]);
+}
+
+async function sendCoachResult(ctx, input, curr) {
+  const msg = buildCoachMessage(planCoach(input), curr);
+  const kb = coachResultKeyboard(input, curr);
   await ctx.reply(msg, { parse_mode: "HTML", reply_markup: kb.reply_markup });
 }
 
@@ -1706,6 +1788,34 @@ bot.action("coach:new", async (ctx) => {
   try { await ctx.answerCbQuery(); } catch {}
   if (ctx.chat?.type !== "private") return;
   await startCoach(ctx, userId);
+});
+
+// "ca:" sends a new card from a result, so the result stays as it was; "cx:" edits that card.
+bot.action(COACH_ASSUMPTION_PATTERN, async (ctx) => {
+  const userId = ctx.from?.id;
+  if (!userId) return;
+  if (isRateLimited(userId, RATE_LIMIT.button)) return;
+  if (ctx.chat?.type !== "private") {
+    try { await ctx.answerCbQuery(); } catch {}
+    return;
+  }
+  const parsed = parseCoachAssumptionCallback(ctx.match[0]);
+  if (!parsed) {
+    try { await ctx.answerCbQuery("This plan can't be changed. Send /coach for a new one."); } catch {}
+    return;
+  }
+  try { await ctx.answerCbQuery(); } catch {}
+  const { msg, kb } = buildCoachAssumptionsCard(parsed.input, parsed.assumptions, parsed.curr);
+  const options = { parse_mode: "HTML", reply_markup: kb.reply_markup };
+  if (parsed.mode === "cx") {
+    try {
+      await ctx.editMessageText(msg, options);
+      return;
+    } catch {
+      // The card is too old to edit: send it instead.
+    }
+  }
+  await ctx.reply(msg, options);
 });
 
 bot.action(COACH_CANCEL_PATTERN, async (ctx) => {
@@ -2240,6 +2350,11 @@ module.exports = {
   // DCA Coach
   COACH,
   COACH_LIMITS,
+  COACH_ASSUMPTION_LIMITS,
+  coachResultKeyboard,
+  coachAssumptionCallback,
+  parseCoachAssumptionCallback,
+  buildCoachAssumptionsCard,
   COACH_CANCEL_PATTERN,
   planCoach,
   parseCoachField,

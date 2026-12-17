@@ -49,6 +49,11 @@ const {
   simCallbackData,
   adjustMixAmount,
   renderMixSummary,
+  coachResultKeyboard,
+  coachAssumptionCallback,
+  parseCoachAssumptionCallback,
+  buildCoachAssumptionsCard,
+  COACH_ASSUMPTION_LIMITS,
   mixRunParams,
   SIM_CALLBACK_PATTERN,
   normalizeMixAllocations,
@@ -1656,6 +1661,72 @@ test("coach: a target with cents keeps them, in /coach 12.49 0.97 1 and in the g
   // Whole targets stay whole.
   const whole = coachText(buildCoachMessage(planCoach({ target: 60000, monthly: 300, months: 120 }), "usd", coachMsgDeps));
   assert(whole.includes("Goal: $60,000 ") && !whole.includes("$60,000.00"), whole);
+});
+
+test("coach: Change assumptions reruns the plan of the card whose button was tapped (#69)", () => {
+  const actions = (kb) => kb.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
+  const changeOf = (kb) => actions(kb).find((data) => data.startsWith("ca:"));
+
+  // Two result cards with different plans and currencies.
+  const first = { target: 60000, monthly: 300, months: 120 };
+  const second = { target: 12.49, monthly: 0.97, months: 12 };
+  const fromFirst = parseCoachAssumptionCallback(changeOf(coachResultKeyboard(first, "eur")));
+  const fromSecond = parseCoachAssumptionCallback(changeOf(coachResultKeyboard(second, "usd")));
+  assert.deepStrictEqual(fromFirst, { mode: "ca", input: first, assumptions: { baselineReturnPct: 7, crashYear: 3 }, curr: "eur" });
+  assert.deepStrictEqual(fromSecond, { mode: "ca", input: second, assumptions: { baselineReturnPct: 7, crashYear: 3 }, curr: "usd" });
+
+  // A higher return reruns the baseline and the options of that plan only.
+  const card = buildCoachAssumptionsCard(first, { baselineReturnPct: 9, crashYear: 3 }, "eur");
+  const defaults = planCoach(first);
+  assert.strictEqual(card.plan.assumptions.baselineReturnPct, 9);
+  assert(card.plan.baseline.finalValue > defaults.baseline.finalValue);
+  assert.strictEqual(card.plan.lowerReturn.finalValue, defaults.lowerReturn.finalValue, "the fixed lower-return scenario stays");
+  assert.strictEqual(card.plan.assumptions.crashPct, defaults.assumptions.crashPct, "the crash size stays fixed");
+  const text = coachText(card.msg);
+  assert(text.includes("Changed assumptions: baseline 9%/yr, -30% crash at year 3. Illustrative, not predictions."), text);
+  assert(text.includes("Baseline (9%/yr)") && text.includes("€"), text);
+
+  // Each change button carries this card's plan with one assumption changed.
+  const next = actions(card.kb).filter((data) => data.startsWith("cx:")).map(parseCoachAssumptionCallback);
+  assert.deepStrictEqual(next.map((n) => [n.input, n.curr]), Array(4).fill([first, "eur"]));
+  assert.deepStrictEqual(next.map((n) => n.assumptions), [
+    { baselineReturnPct: 8, crashYear: 3 },
+    { baselineReturnPct: 10, crashYear: 3 },
+    { baselineReturnPct: 9, crashYear: 2 },
+    { baselineReturnPct: 9, crashYear: 4 }
+  ]);
+
+  // A crash after the deadline is explained, not moved earlier.
+  const late = coachText(buildCoachAssumptionsCard({ target: 5000, monthly: 100, months: 24 }, { baselineReturnPct: 7, crashYear: 5 }, "usd").msg);
+  assert(late.includes("Not run: the assumed crash at year 5 falls after your deadline"), late);
+
+  // At a limit the button does nothing.
+  const { min, max } = COACH_ASSUMPTION_LIMITS.baselineReturnPct;
+  assert(actions(buildCoachAssumptionsCard(first, { baselineReturnPct: min, crashYear: 1 }, "usd").kb).filter((d) => d === "noop").length === 2);
+  assert(actions(buildCoachAssumptionsCard(first, { baselineReturnPct: max, crashYear: 3 }, "usd").kb).includes("noop"));
+});
+
+test("coach: assumption callbacks fit 64 bytes and forged values are refused", () => {
+  const biggest = { target: 1_000_000_000_000, monthly: 999_999.99, months: COACH_LIMITS.deadline.max * 12 };
+  const data = coachAssumptionCallback("cx", biggest, { baselineReturnPct: 15, crashYear: 50 }, "chf");
+  assert(data && Buffer.byteLength(data, "utf8") <= 64, data);
+  assert(parseCoachAssumptionCallback(data));
+
+  const ok = "ca:60000:300:120:7:3:usd";
+  assert(parseCoachAssumptionCallback(ok));
+  for (const forged of [
+    "ca:60000:300:120:3:3:usd", // return below the lower-return scenario
+    "ca:60000:300:120:16:3:usd", // return above the maximum
+    "ca:60000:300:120:7:0:usd", // crash before year 1
+    "ca:60000:300:121:7:3:usd", // a deadline that is not whole years
+    "ca:0:300:120:7:3:usd", // target below the minimum
+    "ca:60000:300:120:7:3:gbp", // unknown currency
+    "ca:60000:300:120:7:3:__proto__",
+    "ca:60000:-1:120:7:3:usd",
+    "cz:60000:300:120:7:3:usd"
+  ]) {
+    assert.strictEqual(parseCoachAssumptionCallback(forged), null, forged);
+  }
 });
 
 test("coach: currency symbols and codes are rejected, never relabelled", () => {
