@@ -618,6 +618,40 @@ function buildMixControlsKeyboard(mixShort, options = {}) {
 }
 
 /**
+ * The user's state with a mix's blended return, fee and crash applied: what a mix card shows
+ * and what its Full simulation button charts.
+ *
+ * @param {object} mixState - From buildMixSimulationState
+ * @param {object} cur - The user's current state (amount, years, cadence, currency)
+ * @returns {object} State to save and simulate
+ */
+function mixStateParams(mixState, cur) {
+  return {
+    ...cur,
+    annualReturnPct: mixState.blendedReturn,
+    annualFeePct: mixState.blendedFee,
+    shockPct: mixState.blendedShock,
+    shockYear: Math.min(cur.years || 10, 3),
+    _mixName: mixState.mixName,
+    lastSource: "mix"
+  };
+}
+
+/**
+ * What a card's Full simulation button charts: the mix its callback carries, with the user's
+ * current amount, years and cadence. Not whichever mix ran last, so an older card charts its
+ * own allocation (#64).
+ *
+ * @param {string} mixShort - The mix from the callback data, e.g. "60voo-40bnd"
+ * @param {object} cur - The user's current state
+ * @returns {object|null} State to save and simulate, or null for an invalid mix
+ */
+function mixRunParams(mixShort, cur) {
+  const mixState = buildMixSimulationState(normalizeMixAllocations(parseMixShortAllocations(mixShort)), cur);
+  return mixState ? mixStateParams(mixState, cur) : null;
+}
+
+/**
  * Render a portfolio mix summary from the latest user state and persist blended params.
  *
  * @param {object} ctx - Telegraf context
@@ -631,16 +665,7 @@ async function renderMixSummary(ctx, userId, allocations, options = {}) {
   const mixState = buildMixSimulationState(normalizeMixAllocations(allocations), cur);
   if (!mixState) return null;
 
-  const nextState = {
-    ...cur,
-    annualReturnPct: mixState.blendedReturn,
-    annualFeePct: mixState.blendedFee,
-    shockPct: mixState.blendedShock,
-    shockYear: Math.min(cur.years || 10, 3),
-    _mixName: mixState.mixName,
-    lastSource: "mix"
-  };
-  userState.set(userId, nextState);
+  userState.set(userId, mixStateParams(mixState, cur));
 
   const msg = formatMixMessage(mixState, mixState.sim.params);
   const kb = buildMixControlsKeyboard(mixState.mixShort, {
@@ -2100,8 +2125,13 @@ bot.action(/^mix:run:(.+)$/, async (ctx) => {
     return;
   }
 
-  // Render full simulation card with the blended params
-  await renderCard(ctx, userId, cur, { source: "mix" });
+  const params = mixRunParams(ctx.match[1], cur);
+  if (!params) {
+    try { await ctx.answerCbQuery("Run /mix first"); } catch {}
+    return;
+  }
+  userState.set(userId, params);
+  await renderCard(ctx, userId, params, { source: "mix" });
 });
 
 // DCA Coach answers. Anything else falls through to the catch-all below.
@@ -2264,6 +2294,7 @@ module.exports = {
   formatGoalPresetAmount,
   buildGoalKeyboard,
   buildHelpKeyboard,
+  mixRunParams,
   buildWelcomeMenu,
   replyWithWelcomeMenu,
   keyboardFor,

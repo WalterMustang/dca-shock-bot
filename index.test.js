@@ -52,6 +52,7 @@ const {
   simCallbackData,
   adjustMixAmount,
   renderMixSummary,
+  mixRunParams,
   SIM_CALLBACK_PATTERN,
   normalizeMixAllocations,
   resolveBotToken,
@@ -912,6 +913,30 @@ test("Portfolio Mix labels the contribution per month in monthly mode, also afte
   // Only the labels follow the cadence: a monthly mix still contributes once a month.
   const monthly = buildMixSimulationState(allocations, clampParams({ weeklyAmount: 100, years: 1, annualReturnPct: 0, frequency: "monthly" }));
   assert.strictEqual(monthly.sim.contributed, 1200);
+  userState.delete(userId);
+});
+
+test("Full simulation on an older mix card charts that card's mix, not the latest one", () => {
+  const userId = 987654331;
+  const ctx = { reply: () => {} };
+  const allocations = (mixShort) => normalizeMixAllocations(parseMixShortAllocations(mixShort));
+
+  userState.set(userId, clampParams({ weeklyAmount: 100, years: 10, annualReturnPct: 7, frequency: "weekly" }));
+  renderMixSummary(ctx, userId, allocations("60voo-40bnd"));
+  const first = { ...userState.get(userId) };
+  renderMixSummary(ctx, userId, allocations("80voo-20bnd"));
+  const second = { ...userState.get(userId) };
+  assert.notStrictEqual(first.annualReturnPct, second.annualReturnPct);
+
+  // The latest state holds the 80/20 blend; each card's button still charts its own mix.
+  const fromFirstCard = mixRunParams("60voo-40bnd", userState.get(userId));
+  const fromSecondCard = mixRunParams("80voo-20bnd", userState.get(userId));
+  for (const key of ["annualReturnPct", "annualFeePct", "shockPct", "_mixName"]) {
+    assert.deepStrictEqual(fromFirstCard[key], first[key], `first card ${key}`);
+    assert.deepStrictEqual(fromSecondCard[key], second[key], `second card ${key}`);
+  }
+  assert.strictEqual(fromFirstCard.weeklyAmount, 100);
+  assert.strictEqual(mixRunParams("not-a-mix", userState.get(userId)), null);
   userState.delete(userId);
 });
 
