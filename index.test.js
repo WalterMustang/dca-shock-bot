@@ -1861,7 +1861,7 @@ test("coach: switching /currency mid-session leaves the current plan in its star
 
 const demoFs = require("fs");
 const demoVm = require("vm");
-const { buildCoachBundle } = require("./scripts/build-demo");
+const { buildCoachBundle, buildDemo } = require("./scripts/build-demo");
 const bot = require("./index.js");
 
 /** Load the browser bundle the way a page does: a bare global object, no require or process. */
@@ -1930,6 +1930,61 @@ test("Demo prefill is the README example and gives the bot's numbers, including 
   const telegram = coachText(buildCoachMessage(botPlan, "chf", coachMsgDeps));
   const cents = (x) => formattingModule.formatMoneyCents(x, "chf", { CURRENCIES });
   assert(telegram.includes(`Contribute more: ${cents(581.34)}/month (+${cents(81.34)})`), telegram);
+});
+
+test("A fork preset builds and supplies editable inputs and assumptions to Coach", () => {
+  const path = require("path");
+  const dir = demoFs.mkdtempSync(path.join(require("os").tmpdir(), "coach-demo-"));
+  try {
+    const file = path.join(dir, "presets.json");
+    const out = path.join(dir, "dist");
+    demoFs.writeFileSync(file, JSON.stringify([{
+      name: "Fork example", target: 75000, monthly: 450, deadline: 8,
+      baselineReturnPct: 9, crashYear: 4, crash: false
+    }]));
+    buildDemo(out, file);
+    const sandbox = {};
+    for (const asset of ["demo-core.js", "presets.js"]) {
+      demoVm.runInNewContext(demoFs.readFileSync(path.join(out, asset), "utf8"), sandbox);
+    }
+    const [preset] = sandbox.DcaCoachPresets;
+    assert.strictEqual(preset.name, "Fork example");
+    const result = sandbox.DcaCoach.coachDemoView(preset, {
+      crash: preset.crash, currency: "chf", assumptions: {
+        baselineReturnPct: preset.baselineReturnPct,
+        crashYear: preset.crashYear
+      }
+    });
+    assert(result.ok);
+    assert.strictEqual(result.view.goal, "CHF 75,000");
+    assert.strictEqual(result.view.monthly, "CHF 450");
+    assert.strictEqual(result.view.duration, "8 years");
+    assert.strictEqual(result.view.baselineReturnPct, 9);
+    assert.strictEqual(result.plan.assumptions.crashYear, 4);
+    assert.strictEqual(result.view.crash, null);
+  } finally {
+    demoFs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("A malformed fork preset names the scenario and the invalid field", () => {
+  const path = require("path");
+  const dir = demoFs.mkdtempSync(path.join(require("os").tmpdir(), "coach-demo-"));
+  try {
+    const file = path.join(dir, "presets.json");
+    const out = path.join(dir, "dist");
+    const valid = { name: "Fork example", target: 75000, monthly: 450, deadline: 8 };
+    for (const [field, value] of [
+      ["target", 0], ["monthly", -1], ["deadline", 51], ["baselineReturnPct", 4],
+      ["crashYear", null], ["crash", "yes"], ["unexpected", true]
+    ]) {
+      demoFs.writeFileSync(file, JSON.stringify([{ ...valid, [field]: value }]));
+      assert.throws(() => buildDemo(out, file), new RegExp(`Fork example.*${field}`));
+    }
+    assert(!demoFs.existsSync(out), "invalid inputs must fail before creating output");
+  } finally {
+    demoFs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("Demo formats money in en-US whatever the runtime locale", () => {
@@ -2287,12 +2342,12 @@ test("Demo page: Coach is still the default tab, and every asset path is relativ
   assert(/id="panel-simulator"[^>]*hidden/.test(html), "Simulator hidden until chosen");
   assert(!/id="panel-coach"[^>]*hidden/.test(html));
   const assets = [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith("https://t.me/"));
-  assert.deepStrictEqual(assets, ["styles.css", "demo-core.js", "replay-data.js", "tabs.js", "app.js", "simulator.js", "replay.js"]);
-  for (const name of assets) assert(demoFs.existsSync(`./demo/${name}`) || ["demo-core.js", "replay-data.js"].includes(name), name);
+  assert.deepStrictEqual(assets, ["styles.css", "demo-core.js", "replay-data.js", "tabs.js", "presets.js", "app.js", "simulator.js", "replay.js"]);
+  for (const name of assets) assert(demoFs.existsSync(`./demo/${name}`) || ["demo-core.js", "replay-data.js", "presets.js"].includes(name), name);
   // The built page has exactly those files.
   const { buildDemo } = require("./scripts/build-demo");
   const out = buildDemo(require("path").join(require("os").tmpdir(), `dca-demo-test-${process.pid}`));
-  assert.deepStrictEqual(demoFs.readdirSync(out).sort(), ["app.js", "demo-core.js", "index.html", "replay-btc-usd-100-weekly-5y.svg", "replay-data.js", "replay.js", "simulator.js", "styles.css", "tabs.js"]);
+  assert.deepStrictEqual(demoFs.readdirSync(out).sort(), ["app.js", "demo-core.js", "index.html", "presets.js", "replay-btc-usd-100-weekly-5y.svg", "replay-data.js", "replay.js", "simulator.js", "styles.css", "tabs.js"]);
   demoFs.rmSync(out, { recursive: true, force: true });
 });
 

@@ -1,0 +1,11 @@
+[
+  {
+    "name": "Shorter savings goal",
+    "target": 50000,
+    "monthly": 650,
+    "deadline": 5,
+    "baselineReturnPct": 6,
+    "crashYear": 2,
+    "crash": true
+  }
+]

@@ -197,7 +197,7 @@ code { font-size: 0.95em; }
 .field label { display: block; font-weight: 600; margin-bottom: 0.3rem; }
 .unit { color: var(--muted); font-weight: 500; font-size: 0.9rem; }
 
-.field input {
+.field input, .field > select {
   width: 100%;
   min-height: 48px;
   padding: 0.6rem 0.75rem;
@@ -207,7 +207,7 @@ code { font-size: 0.95em; }
   border: 1px solid var(--border);
   border-radius: 10px;
 }
-.field input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.field input:focus, .field > select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .field input[aria-invalid="true"] { border-color: var(--error); }
 .hint { color: var(--muted); font-size: 0.9rem; margin: 0.3rem 0 0; }
 .example { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.95em; }

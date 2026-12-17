@@ -9,7 +9,30 @@
   var form = document.getElementById("coach-form");
   var crashToggle = document.getElementById("crash");
 
+  var chooser = document.getElementById("scenario");
+  var presets = window.DcaCoachPresets || [];
+  var defaults = window.DcaCoach.COACH;
+  var assumptions = {};
+  var initialAnswers = {};
+
   function el(id) { return document.getElementById(id); }
+
+  FIELDS.forEach(function (field) { initialAnswers[field] = el(field).defaultValue; });
+  presets.forEach(function (preset, index) {
+    var option = document.createElement("option");
+    option.value = String(index);
+    option.textContent = preset.name;
+    chooser.appendChild(option);
+  });
+  el("scenario-field").hidden = presets.length === 0;
+
+  chooser.addEventListener("change", function () {
+    var preset = chooser.value === "" ? null : presets[Number(chooser.value)];
+    FIELDS.forEach(function (field) { el(field).value = preset ? preset[field] : initialAnswers[field]; });
+    crashToggle.checked = preset ? preset.crash : crashToggle.defaultChecked;
+    assumptions = preset ? { baselineReturnPct: preset.baselineReturnPct, crashYear: preset.crashYear } : {};
+    setText("crash-assumption", "(−" + Math.abs(defaults.crashPct) + "% at year " + (assumptions.crashYear || defaults.crashYear) + ")");
+  });
   function setText(id, text) { el(id).textContent = text; }
   function gapText(s, goal) {
     return s.reached
@@ -20,7 +43,7 @@
   function render() {
     var answers = {};
     FIELDS.forEach(function (field) { answers[field] = el(field).value; });
-    var result = window.DcaCoach.coachDemoView(answers, { crash: crashToggle.checked, currency: CURRENCY });
+    var result = window.DcaCoach.coachDemoView(answers, { crash: crashToggle.checked, currency: CURRENCY, assumptions: assumptions });
 
     FIELDS.forEach(function (field) {
       var note = el(field + "-note");

@@ -58,7 +58,7 @@ Nominal values: no inflation, fees or taxes. Currency is a display setting, not 
 
 ### Browser demo (no Telegram)
 
-[Open the live demo](https://waltermustang.github.io/dca-shock-bot/). `demo/` is a static, mobile-friendly page with three tabs. **Coach** (the default) runs this same Coach example in the browser: edit the goal, monthly amount and years, and toggle the crash scenario. It shows the projected balance, the gap to the goal and the monthly amount needed to the cent, using Coach's default assumptions. Results are illustrative. There is no backend, account, API key, analytics or saved plan.
+[Open the live demo](https://waltermustang.github.io/dca-shock-bot/). `demo/` is a static, mobile-friendly page with three tabs. **Coach** (the default) runs this same Coach example in the browser: edit the goal, monthly amount and years, and toggle the crash scenario. It shows the projected balance, the gap to the goal and the monthly amount needed to the cent, using the selected scenario's assumptions (Coach's defaults for the CHF example). Results are illustrative. There is no backend, account, API key, analytics or saved plan.
 
 ```sh
 npm run build:demo   # writes demo/dist/
@@ -70,6 +70,20 @@ Amounts take plain digits with a dot for cents (`1000.50`). The demo also reads 
 **[Replay](https://waltermustang.github.io/dca-shock-bot/#replay)** is historical, not illustrative: it replays $100 of BTC/USD bought every Monday from 4 Jan 2021 to 29 Dec 2025 (261 buys) on real past prices, price only, and offers the chart as an SVG or PNG download stating the dates, amount, data source, result and demo URL. The prices are [Coin Metrics Community Data](https://github.com/coinmetrics/data) at a pinned commit and are **not MIT licensed**: they are CC BY-NC 4.0 (non-commercial, with attribution). See [data/replay/README.md](data/replay/README.md) for the license, the import command and how to add another dataset; the replay logic in `src/replay/` does not depend on any one dataset.
 
 You can also open `demo/dist/index.html` directly. Coach and Simulator use the bot's own calculations, and the charts are drawn in the browser: `scripts/build-demo.js` bundles `src/coach/core.js`, `src/sim/demo.js`, `src/replay/demo.js` and the `src/` modules they need, never `index.js` or Telegraf. It also writes `replay-data.js` from `data/replay/` and the downloadable replay chart.
+
+#### Customize Coach presets in a fork
+
+Edit [`demo/presets.json`](demo/presets.json), then run `npm run build:demo` again.
+The checked-in **Shorter savings goal** entry is an example. Each object needs a
+unique `name` plus numeric `target` (CHF), `monthly` (CHF), and `deadline`
+(years). Optional: `baselineReturnPct` (whole 5–15), `crashYear` (whole 1–50),
+and `crash` (`true` or `false`). Omitting these uses the Coach defaults and
+shows the crash. The crash size remains −30%. Use `[]` to hide the picker.
+
+The original CHF example still loads first. Selecting a preset fills the form
+and applies its assumptions; the amounts, deadline and crash toggle remain
+editable. Invalid entries fail the build with the scenario and field. Presets
+are bundled as a local file, so opening the built HTML directly still works.
 
 ![DCA Coach tab of the browser demo on a phone](docs/demo-coach-phone.png)
 ![Simulator tab of the browser demo on a phone, with a crash and the no-crash overlay](docs/demo-simulator-phone.png)
