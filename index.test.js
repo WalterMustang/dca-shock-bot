@@ -2304,6 +2304,11 @@ const { checkWeeklySeries, replayWeekly } = require("./src/replay/replay");
 const { importCoinMetrics, formatDataset, addDays: replayAddDays } = require("./scripts/import-coinmetrics");
 const { loadReplayData, buildReplayDataScript, buildReplayCharts } = require("./scripts/build-demo");
 
+/** Checked-out text with CRLF line endings turned into LF; nothing else changes. */
+function replayFileLf(text) {
+  return text.replace(/\r\n/g, "\n");
+}
+
 function weeklyFixture(from, prices) {
   return { prices: prices.map((p, i) => [replayAddDays(from, 7 * i), p]) };
 }
@@ -2375,8 +2380,24 @@ test("Replay data: BTC/USD is 261 consecutive Mondays with source, commit and li
   assert(/^[0-9a-f]{40}$/.test(ds.source.commit));
   assert.strictEqual(ds.license.name, "CC BY-NC 4.0");
   assert.strictEqual(ds.license.attribution, "Coin Metrics, Inc.");
-  // The committed file is exactly what the importer writes.
-  assert.strictEqual(demoFs.readFileSync("./data/replay/btc-usd.json", "utf8"), formatDataset(ds));
+  // The committed file is exactly what the importer writes. Git on Windows may check it out
+  // with CRLF line endings; only those are normalized, every other byte must match.
+  const committed = demoFs.readFileSync("./data/replay/btc-usd.json", "utf8");
+  assert.strictEqual(replayFileLf(committed), formatDataset(ds));
+  // A CRLF checkout passes, but a real change to the data still fails.
+  const expected = formatDataset(ds);
+  assert.strictEqual(replayFileLf(committed.replace(/\r?\n/g, "\r\n")), expected, "CRLF copy passes");
+  const changed = {
+    price: committed.replace('["2021-01-04",31802.1467136178]', '["2021-01-04",31802.1467136179]'),
+    date: committed.replace('["2025-12-29",', '["2025-12-30",'),
+    commit: committed.replace(ds.source.commit, "0".repeat(40)),
+    license: committed.replace('"CC BY-NC 4.0"', '"CC BY 4.0"'),
+    attribution: committed.replace('"Coin Metrics, Inc."', '"Coin Metrics"')
+  };
+  for (const [what, text] of Object.entries(changed)) {
+    assert.notStrictEqual(text, committed, `fixture changes the ${what}`);
+    assert.notStrictEqual(replayFileLf(text.replace(/\r?\n/g, "\r\n")), expected, `a changed ${what} is caught in a CRLF copy`);
+  }
   // Every example points at a dataset and at dates it holds.
   for (const ex of data.examples) {
     assert(Object.prototype.hasOwnProperty.call(data.datasets, ex.dataset), ex.id);
