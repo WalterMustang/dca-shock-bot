@@ -1,20 +1,25 @@
-// Build the static DCA Coach browser demo into demo/dist.
+// Build the static browser demo (Simulator and Coach tabs) into demo/dist.
 //
 //   npm run build:demo
 //
-// The calculator is not copied by hand: this bundles src/coach/core.js and the src/
-// modules it requires into one browser script. Only relative requires inside src/ are
-// allowed, so the Telegram bot (index.js, telegraf) can never end up in the demo.
+// The calculators are not copied by hand: this bundles the entry modules below and the
+// src/ modules they require into one browser script. Only relative requires inside src/
+// are allowed, so the Telegram bot (index.js, telegraf) can never end up in the demo.
 
 const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
 const SRC = path.join(ROOT, "src");
-const ENTRY = "src/coach/core.js";
+// Global name in the page -> module it exposes.
+const ENTRIES = {
+  DcaCoach: "src/coach/core.js",
+  DcaSimulator: "src/sim/demo.js"
+};
+const BUNDLE = "demo-core.js";
 const DEMO_DIR = path.join(ROOT, "demo");
 const OUT_DIR = path.join(DEMO_DIR, "dist");
-const STATIC_FILES = ["index.html", "app.js", "styles.css"];
+const STATIC_FILES = ["index.html", "app.js", "simulator.js", "tabs.js", "styles.css"];
 const REQUIRE_PATTERN = /\brequire\(\s*(["'])([^"']+)\1\s*\)/g;
 
 const toId = (file) => path.relative(ROOT, file).split(path.sep).join("/");
@@ -32,8 +37,8 @@ function resolveRequire(fromFile, request) {
 }
 
 /**
- * The browser bundle as a string. It defines `DcaCoach` (the exports of src/coach/core.js)
- * on the global object.
+ * The browser bundle as a string. It defines each name in ENTRIES (`DcaCoach`,
+ * `DcaSimulator`) on the global object.
  */
 function buildCoachBundle() {
   const modules = new Map();
@@ -49,7 +54,7 @@ function buildCoachBundle() {
       visit(depFile);
     }
   };
-  visit(path.join(ROOT, ENTRY));
+  for (const entry of Object.values(ENTRIES)) visit(path.join(ROOT, entry));
 
   const defs = [...modules].map(([id, { source, deps }]) =>
     `  ${JSON.stringify(id)}: [${JSON.stringify(deps)}, function (module, exports, require) {\n${source}\n  }]`
@@ -68,7 +73,7 @@ function buildCoachBundle() {
     `    def[1](module, module.exports, function (request) { return load(def[0][request]); });\n` +
     `    return module.exports;\n` +
     `  }\n` +
-    `  root.DcaCoach = load(${JSON.stringify(ENTRY)});\n` +
+    Object.entries(ENTRIES).map(([name, entry]) => `  root.${name} = load(${JSON.stringify(entry)});\n`).join("") +
     `})(typeof globalThis !== "undefined" ? globalThis : this);\n`
   );
 }
@@ -79,7 +84,7 @@ function buildDemo(outDir = OUT_DIR) {
   for (const name of STATIC_FILES) {
     fs.copyFileSync(path.join(DEMO_DIR, name), path.join(outDir, name));
   }
-  fs.writeFileSync(path.join(outDir, "coach-core.js"), buildCoachBundle());
+  fs.writeFileSync(path.join(outDir, BUNDLE), buildCoachBundle());
   return outDir;
 }
 

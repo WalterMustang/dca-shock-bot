@@ -1862,12 +1862,20 @@ test("coach: switching /currency mid-session leaves the current plan in its star
 const demoFs = require("fs");
 const demoVm = require("vm");
 const { buildCoachBundle } = require("./scripts/build-demo");
+const bot = require("./index.js");
 
 /** Load the browser bundle the way a page does: a bare global object, no require or process. */
 function loadDemoCoach() {
   const sandbox = {};
-  demoVm.runInNewContext(buildCoachBundle(), sandbox, { filename: "coach-core.js" });
+  demoVm.runInNewContext(buildCoachBundle(), sandbox, { filename: "demo-core.js" });
   return sandbox.DcaCoach;
+}
+
+/** The Simulator tab's module from the same browser bundle. */
+function loadDemoSimulator() {
+  const sandbox = {};
+  demoVm.runInNewContext(buildCoachBundle(), sandbox, { filename: "demo-core.js" });
+  return sandbox.DcaSimulator;
 }
 
 /** The demo form's prefilled values, read from demo/index.html. */
@@ -1886,7 +1894,7 @@ test("Demo bundle runs without Node or Telegram and holds only src/ modules", ()
   const bundle = buildCoachBundle();
   assert(!/telegraf|index\.js|process\.env/.test(bundle), "bundle must not include the bot");
   const ids = [...bundle.matchAll(/^ {2}"([^"]+)": \[/gm)].map((m) => m[1]).sort();
-  assert.deepStrictEqual(ids, ["src/coach/core.js", "src/config.js", "src/parsing/commands.js", "src/sim/simulation.js", "src/ui/formatting.js"]);
+  assert.deepStrictEqual(ids, ["src/coach/core.js", "src/config.js", "src/parsing/commands.js", "src/sim/demo.js", "src/sim/simulation.js", "src/ui/formatting.js"]);
   const coach = loadDemoCoach();
   assert.strictEqual(typeof coach.coachDemoView, "function");
   assert.deepStrictEqual(JSON.parse(JSON.stringify(coach.COACH)), COACH, "same default assumptions as the bot");
@@ -2029,6 +2037,191 @@ test("Demo reads unambiguous phone input and refuses ambiguous amounts; Telegram
   }
   // The deadline field is not rewritten.
   assert.strictEqual(coach.coachDemoView({ target: "100000", monthly: "500", deadline: "7,5" }, { currency: "chf" }).ok, false);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Browser demo: Simulator tab (src/sim/demo.js, demo/simulator.js)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Numbers and params from the vm bundle, comparable with the bot's own. */
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const simNumbers = (sim) => plain({
+  params: sim.params,
+  contributed: sim.contributed,
+  finalValue: sim.finalValue,
+  gains: sim.gains,
+  maxDrawdownPct: sim.maxDrawdownPct,
+  recoveryWeeks: sim.recoveryWeeks,
+  inflationAdjusted: sim.inflationAdjusted,
+  milestones: sim.milestones,
+  series: sim.series
+});
+
+// Each case: a /dca command and the same plan as typed into the Simulator form.
+const SIM_PARITY_CASES = [
+  {
+    name: "weekly",
+    command: "/dca 100 10 7 shock -30 at 3",
+    form: { amount: "100", cadence: "weekly", years: "10", returnPct: "7", feePct: "0", inflationPct: "3", crash: true, crashSize: "30", crashYear: "3" }
+  },
+  {
+    name: "monthly",
+    command: "/dca 500 20 8 monthly fee 0.25 shock -40 at 5.5",
+    form: { amount: "500", cadence: "monthly", years: "20", returnPct: "8", feePct: "0.25", inflationPct: "3", crash: true, crashSize: "40", crashYear: "5.5" }
+  }
+];
+
+test("Simulator gives the same results as Telegram /dca for a weekly and a monthly plan", () => {
+  const Sim = loadDemoSimulator();
+  for (const { name, command, form } of SIM_PARITY_CASES) {
+    const telegramParams = bot.parseDcaCommand(command);
+    const result = Sim.simulatorDemoView(form);
+    assert(result.ok, `${name}: ${JSON.stringify(result.errors)}`);
+    assert.deepStrictEqual(plain(result.params), plain(telegramParams), `${name}: same params as ${command}`);
+    // Every number /dca uses, compared as numbers so the runtime locale does not matter.
+    assert.deepStrictEqual(simNumbers(result.sim), simNumbers(bot.simulateDCA(telegramParams)), `${name}: same simulation`);
+
+    // The Telegram caption shows the same contributed, final and inflation-adjusted values.
+    const caption = formattingModule.buildCaption(bot.simulateDCA(telegramParams), { escHtml, formatMoney: bot.formatMoney });
+    assert(caption.includes(`Contributed: ${bot.formatMoney(result.sim.contributed, "usd")}`), caption);
+    assert(caption.includes(`Final: ${bot.formatMoney(result.sim.finalValue, "usd")}`), caption);
+    assert(caption.includes(`After 3% inflation: ${bot.formatMoney(result.sim.inflationAdjusted, "usd")}`), caption);
+    assert.deepStrictEqual(Object.keys(result.notes), [], `${name}: nothing adjusted`);
+  }
+  // The monthly case really is monthly with a fee, and the weekly case weekly.
+  const monthly = Sim.simulatorDemoView(SIM_PARITY_CASES[1].form);
+  assert.strictEqual(monthly.sim.series.length, 240);
+  assert.strictEqual(monthly.params.annualFeePct, 0.25);
+  assert.strictEqual(Sim.simulatorDemoView(SIM_PARITY_CASES[0].form).sim.series.length, 520);
+});
+
+test("Simulator no-crash comparison changes only the crash settings", () => {
+  const Sim = loadDemoSimulator();
+  for (const { name, form } of SIM_PARITY_CASES) {
+    const result = Sim.simulatorDemoView(form);
+    const { comparison, params } = result;
+    assert(comparison, `${name}: comparison shown when the crash is on`);
+    const changed = Object.keys(params).filter((k) => comparison.params[k] !== params[k]).sort();
+    assert.deepStrictEqual(changed, ["shockPct", "shockYear"], `${name}: only the crash differs`);
+    assert.strictEqual(comparison.params.shockPct, null);
+    assert.strictEqual(comparison.params.shockYear, null);
+    assert.deepStrictEqual(Object.keys(comparison.params).sort(), Object.keys(params).sort());
+
+    // The comparison is the bot's own simulation of that plan, i.e. /dca without "shock ... at ...".
+    const withoutShock = SIM_PARITY_CASES.find((c) => c.name === name).command.replace(/ shock \S+ at \S+$/, "");
+    assert.deepStrictEqual(plain(comparison.params), plain(bot.parseDcaCommand(withoutShock)));
+    assert.deepStrictEqual(simNumbers(comparison.sim), simNumbers(bot.simulateDCA(comparison.params)));
+
+    // Same contributions; only the balance differs, and the card reports that difference.
+    assert.strictEqual(comparison.sim.contributed, result.sim.contributed);
+    const cost = comparison.sim.finalValue - result.sim.finalValue;
+    assert(cost > 0, `${name}: the crash lowers the balance`);
+    assert.strictEqual(result.view.crash.cost, formattingModule.formatMoney(cost, "usd", { CURRENCIES, locale: "en-US" }));
+    assert.strictEqual(result.view.crash.withoutCrash, formattingModule.formatMoney(comparison.sim.finalValue, "usd", { CURRENCIES, locale: "en-US" }));
+    // The overlay plots the comparison: its last point is the no-crash ending balance.
+    assert.strictEqual(result.view.chart.points.at(-1).noCrash, comparison.sim.finalValue);
+  }
+
+  // Crash off: no comparison and no overlay; the crash inputs are ignored, as in /dca without "shock".
+  const off = Sim.simulatorDemoView({ ...SIM_PARITY_CASES[0].form, crash: false, crashSize: "oops" });
+  assert(off.ok);
+  assert.strictEqual(off.comparison, null);
+  assert.strictEqual(off.view.crash, null);
+  assert(off.view.chart.points.every((pt) => pt.noCrash === null));
+  assert.deepStrictEqual(plain(off.params), plain(bot.parseDcaCommand("/dca 100 10 7")));
+});
+
+test("Simulator presets are the bot's /base, /bull and /pain values", () => {
+  const Sim = loadDemoSimulator();
+  assert.deepStrictEqual(plain(Sim.PRESETS), plain(PRESETS), "same PRESETS object as the bot");
+  assert.deepStrictEqual(PRESETS.base, { weeklyAmount: 100, years: 10, annualReturnPct: 7, annualFeePct: 0, shockPct: -30, shockYear: 3 });
+  assert.deepStrictEqual(PRESETS.bull, { weeklyAmount: 100, years: 10, annualReturnPct: 12, annualFeePct: 0, shockPct: null, shockYear: null });
+  assert.deepStrictEqual(PRESETS.pain, { weeklyAmount: 100, years: 10, annualReturnPct: 7, annualFeePct: 0, shockPct: -50, shockYear: 2 });
+  for (const key of ["base", "bull", "pain"]) {
+    const form = Sim.presetForm(key);
+    // The bull preset has no crash; the form keeps its crash fields, so fill them in to show they are ignored.
+    const result = Sim.simulatorDemoView({ crashSize: "30", crashYear: "3", ...form });
+    assert(result.ok, key);
+    // /base, /bull and /pain run clampParams(PRESETS[key]) in renderCard.
+    assert.deepStrictEqual(plain(result.params), plain(bot.clampParams(PRESETS[key])), key);
+    assert.deepStrictEqual(simNumbers(result.sim), simNumbers(bot.simulateDCA(PRESETS[key])), key);
+  }
+  assert.strictEqual(Sim.presetForm("constructor"), null);
+  assert.strictEqual(Sim.presetForm("__proto__"), null);
+});
+
+test("Simulator applies the bot's limits openly and refuses unreadable input", () => {
+  const Sim = loadDemoSimulator();
+  const base = SIM_PARITY_CASES[0].form;
+
+  // Out-of-range values are clamped exactly like clampParams in /dca, with a note saying so.
+  const wide = Sim.simulatorDemoView({ ...base, amount: "2000000", years: "80", returnPct: "-150", feePct: "9", inflationPct: "40", crashSize: "99", crashYear: "70" });
+  assert(wide.ok);
+  const expected = bot.clampParams({ weeklyAmount: 2000000, years: 80, annualReturnPct: -150, annualFeePct: 9, inflationPct: 40, frequency: "weekly", shockPct: -99, shockYear: 70 });
+  assert.deepStrictEqual(plain(wide.params), plain(expected));
+  assert.deepStrictEqual(Object.keys(wide.notes).sort(), ["amount", "crashSize", "crashYear", "feePct", "inflationPct", "returnPct", "years"]);
+  assert(wide.notes.years.includes("50"), wide.notes.years);
+  assert(wide.notes.crashYear.includes("end of the plan"), wide.notes.crashYear);
+
+  // A crash year after the plan ends moves to the last year, as clampParams does in Telegram.
+  const late = Sim.simulatorDemoView({ ...base, crashYear: "12" });
+  assert.strictEqual(late.params.shockYear, 10);
+  assert.deepStrictEqual(plain(late.params), plain(bot.parseDcaCommand("/dca 100 10 7 shock -30 at 12")));
+
+  // Telegram falls back to defaults for unreadable text; the form says what is wrong instead.
+  for (const [field, text] of [["amount", "abc"], ["years", ""], ["returnPct", "7%"], ["feePct", "1e2"], ["crashYear", "three"], ["amount", "1,000"], ["amount", "-5"]]) {
+    const r = Sim.simulatorDemoView({ ...base, [field]: text });
+    assert.strictEqual(r.ok, false, `${field} ${text}`);
+    assert.deepStrictEqual(Object.keys(r.errors), [field], `${field} ${text}`);
+  }
+  // Phone input with one reading is read and reported; signs work where the bot allows them.
+  const phone = Sim.simulatorDemoView({ ...base, amount: "100,50", returnPct: "-2", crashSize: "-30" });
+  assert(phone.ok);
+  assert.strictEqual(phone.params.weeklyAmount, 100.5);
+  assert.strictEqual(phone.notes.amount, "Read as 100.5");
+  assert.strictEqual(phone.params.annualReturnPct, -2);
+  assert.strictEqual(phone.params.shockPct, -30);
+  assert.strictEqual(phone.notes.crashSize, "Read as a 30% drop");
+});
+
+test("Simulator labels nominal and inflation-adjusted results apart, in en-US", () => {
+  const Sim = loadDemoSimulator();
+  const v = Sim.simulatorDemoView({ ...SIM_PARITY_CASES[0].form, currency: "chf" }).view;
+  assert.strictEqual(v.contributed, "CHF 52,000");
+  assert.strictEqual(v.ending, "CHF 66,043");
+  assert.strictEqual(v.crash.withoutCrash, "CHF 74,380");
+  assert.strictEqual(v.crash.cost, "CHF 8,337");
+  assert.strictEqual(v.crash.costPct, 11.2);
+  assert.strictEqual(v.inflationAdjusted, "CHF 49,142");
+  assert.strictEqual(Sim.simulatorDemoView({ ...SIM_PARITY_CASES[0].form, currency: "__proto__" }).view.contributed, "$52,000");
+
+  const html = demoFs.readFileSync("./demo/index.html", "utf8");
+  assert(/Ending balance <span class="tag">nominal<\/span>/.test(html));
+  assert(/In today's money <span class="tag">inflation-adjusted<\/span>/.test(html));
+  assert((html.match(/Illustrative results <span class="muted">· not a prediction<\/span>/g) || []).length === 2, "both tabs say illustrative");
+  // The chart starts at zero and ends at the plan's own totals.
+  const r = Sim.simulatorDemoView(SIM_PARITY_CASES[1].form);
+  const pts = r.view.chart.points;
+  assert.deepStrictEqual(plain(pts[0]), { year: 0, contributed: 0, balance: 0, noCrash: 0 });
+  assert.strictEqual(pts.at(-1).year, 20);
+  assert.strictEqual(pts.at(-1).contributed, r.sim.contributed);
+  assert.strictEqual(pts.at(-1).balance, r.sim.finalValue);
+  assert(pts.length <= 122);
+});
+
+test("Demo page: Coach is still the default tab, and every asset path is relative", () => {
+  const html = demoFs.readFileSync("./demo/index.html", "utf8");
+  assert(/id="tab-coach"[^>]*aria-selected="true"/.test(html), "Coach selected at the page's own URL");
+  assert(/id="panel-simulator"[^>]*hidden/.test(html), "Simulator hidden until chosen");
+  assert(!/id="panel-coach"[^>]*hidden/.test(html));
+  const assets = [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith("https://t.me/"));
+  assert.deepStrictEqual(assets, ["styles.css", "demo-core.js", "tabs.js", "app.js", "simulator.js"]);
+  for (const name of assets) assert(demoFs.existsSync(`./demo/${name}`) || name === "demo-core.js", name);
+  // The built page has exactly those files.
+  const { buildDemo } = require("./scripts/build-demo");
+  const out = buildDemo(require("path").join(require("os").tmpdir(), `dca-demo-test-${process.pid}`));
+  assert.deepStrictEqual(demoFs.readdirSync(out).sort(), ["app.js", "demo-core.js", "index.html", "simulator.js", "styles.css", "tabs.js"]);
+  demoFs.rmSync(out, { recursive: true, force: true });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
