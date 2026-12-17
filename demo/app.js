@@ -23,6 +23,8 @@
     var result = window.DcaCoach.coachDemoView(answers, { crash: crashToggle.checked, currency: CURRENCY });
 
     FIELDS.forEach(function (field) {
+      var note = el(field + "-note");
+      if (note) note.textContent = (result.readAs && result.readAs[field]) || "";
       var message = result.ok ? "" : (result.errors[field] || "");
       setText(field + "-error", message);
       el(field).setAttribute("aria-invalid", message ? "true" : "false");

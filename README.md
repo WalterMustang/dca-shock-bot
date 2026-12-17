@@ -61,7 +61,7 @@ npm run build:demo   # writes demo/dist/
 npm run demo         # builds, then serves http://localhost:8080/
 ```
 
-You can also open `demo/dist/index.html` directly. The page uses the bot's own calculation: `scripts/build-demo.js` bundles `src/coach/core.js` and the `src/` modules it needs, never `index.js` or Telegraf.
+Amounts take plain digits with a dot for cents (`1000.50`). The demo also reads unambiguous phone input such as `500,50` or `1’000` and says how it read it. It refuses `1,000` or `1.000`, which could mean a thousand or one, instead of guessing. Telegram's `/coach` parser is unchanged. You can also open `demo/dist/index.html` directly. The page uses the bot's own calculation: `scripts/build-demo.js` bundles `src/coach/core.js` and the `src/` modules it needs, never `index.js` or Telegraf.
 
 ![DCA Coach browser demo on a phone](docs/demo-coach-phone.png)
 

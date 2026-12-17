@@ -1892,7 +1892,10 @@ test("Demo bundle runs without Node or Telegram and holds only src/ modules", ()
   assert.deepStrictEqual(JSON.parse(JSON.stringify(coach.COACH)), COACH, "same default assumptions as the bot");
 });
 
-test("Demo prefill is the README example and agrees with Telegram, including the CHF 581.34 top-up", () => {
+/** Plain numbers from a plan, so results from the vm bundle compare with the bot's. */
+const planNumbers = (plan) => JSON.parse(JSON.stringify(plan));
+
+test("Demo prefill is the README example and gives the bot's numbers, including the CHF 581.34 top-up", () => {
   const { answers, crash } = demoPrefill();
   assert.deepStrictEqual(answers, { target: "100000", monthly: "500", deadline: "10" });
   assert.strictEqual(crash, true, "the crash scenario starts on, as in Telegram");
@@ -1900,23 +1903,61 @@ test("Demo prefill is the README example and agrees with Telegram, including the
   const result = loadDemoCoach().coachDemoView(answers, { crash, currency: "chf" });
   assert(result.ok, JSON.stringify(result.errors));
   const input = { target: 100000, monthly: 500, months: 120 };
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(result.plan)), JSON.parse(JSON.stringify(planCoach(input))), "same plan as the bot");
+  const botPlan = planCoach(input);
+  // Numbers, not formatted text: Telegram formats in Node's default locale, the demo in en-US.
+  assert.deepStrictEqual(planNumbers(result.plan), planNumbers(botPlan), "same plan as the bot");
 
-  const v = result.view;
-  assert.strictEqual(v.topUp.status, "ok");
-  assert.strictEqual(v.topUp.monthly, "CHF 581.34");
-  assert.strictEqual(v.topUp.extra, "CHF 81.34");
+  const { baseline, crash: crashResult, options } = result.plan;
+  assert.strictEqual(options.morePerMonth.status, "ok");
+  assert.strictEqual(options.morePerMonth.monthly, 581.34);
+  assert.strictEqual(options.morePerMonth.extra, 81.34);
+  assert.strictEqual(Math.round(options.morePerMonth.finalValue), 100001);
+  assert.strictEqual(Math.round(baseline.finalValue), 86009);
+  assert.strictEqual(Math.round(baseline.shortfall), 13991);
+  assert.strictEqual(crashResult.status, "ok");
+  assert.strictEqual(Math.round(crashResult.finalValue), 76368);
+  assert.strictEqual(Math.round(crashResult.shortfall), 23632);
+
+  // The Telegram reply shows the same top-up, in whatever locale the bot runs in.
+  const telegram = coachText(buildCoachMessage(botPlan, "chf", coachMsgDeps));
+  const cents = (x) => formattingModule.formatMoneyCents(x, "chf", { CURRENCIES });
+  assert(telegram.includes(`Contribute more: ${cents(581.34)}/month (+${cents(81.34)})`), telegram);
+});
+
+test("Demo formats money in en-US whatever the runtime locale", () => {
+  const coach = loadDemoCoach();
+  const prefill = { target: "100000", monthly: "500", deadline: "10" };
+  const v = coach.coachDemoView(prefill, { crash: true, currency: "chf" }).view;
+  assert.strictEqual(v.goal, "CHF 100,000");
+  assert.strictEqual(v.contributed, "CHF 60,000");
   assert.strictEqual(v.baseline.balance, "CHF 86,009");
   assert.strictEqual(v.baseline.gap, "CHF 13,991 short");
+  assert.strictEqual(v.topUp.monthly, "CHF 581.34");
+  assert.strictEqual(v.topUp.extra, "CHF 81.34");
+  assert.strictEqual(v.topUp.reaches, "CHF 100,001");
   assert.strictEqual(v.crash.balance, "CHF 76,368");
   assert.strictEqual(v.crash.gap, "CHF 23,632 short");
+  assert.strictEqual(v.duration, "10 years");
+});
 
-  // Every figure the demo shows appears in the Telegram reply for /coach 100000 500 10 in CHF.
-  const telegram = coachText(buildCoachMessage(planCoach(input), "chf", coachMsgDeps));
-  assert(telegram.includes(`Contribute more: ${v.topUp.monthly}/month (+${v.topUp.extra}) reaches ${v.topUp.reaches} by the same deadline`), telegram);
-  assert(telegram.includes(`${v.baseline.balance} · ${v.baseline.gap}`), telegram);
-  assert(telegram.includes(`${v.crash.balance} · ${v.crash.gap}`), telegram);
-  assert(telegram.includes(`Goal: ${v.goal} in ${v.duration}`), telegram);
+test("Demo crash toggle off and crash after the deadline match the bot", () => {
+  const coach = loadDemoCoach();
+  const prefill = { target: "100000", monthly: "500", deadline: "10" };
+
+  // Toggle off: the card is hidden, the numbers do not change.
+  const off = coach.coachDemoView(prefill, { crash: false, currency: "chf" });
+  assert.strictEqual(off.view.crash, null);
+  assert.deepStrictEqual(planNumbers(off.plan), planNumbers(planCoach({ target: 100000, monthly: 500, months: 120 })));
+  assert.strictEqual(off.plan.options.morePerMonth.monthly, 581.34);
+
+  // A 2-year deadline: the year-3 crash is not run, in the demo and in Telegram.
+  const early = coach.coachDemoView({ ...prefill, deadline: "2" }, { crash: true, currency: "chf" });
+  const botEarly = planCoach({ target: 100000, monthly: 500, months: 24 });
+  assert.deepStrictEqual(planNumbers(early.plan), planNumbers(botEarly));
+  assert.strictEqual(early.plan.crash.status, "outside");
+  assert.strictEqual(early.view.crash.status, "outside");
+  assert(early.view.crash.note.includes("falls after your deadline (2 years)"), early.view.crash.note);
+  assert(coachText(buildCoachMessage(botEarly, "chf", coachMsgDeps)).includes("Not run: the assumed crash at year 3 falls after your deadline (2 years)"));
 });
 
 test("Demo validates answers with the bot's Coach rules", () => {
@@ -1933,15 +1974,61 @@ test("Demo validates answers with the bot's Coach rules", () => {
     assert.strictEqual(result.ok, false, `${field} ${text}`);
     assert.deepStrictEqual(Object.keys(result.errors), [field]);
   }
-  // Accepted forms match the bot too: grouping, cents and "years".
-  const ok = coach.coachDemoView({ target: "100,000", monthly: "500.00", deadline: "10 years" }, { crash: true, currency: "chf" });
+  const ok = coach.coachDemoView({ target: "100000.00", monthly: "500.00", deadline: "10 years" }, { crash: true, currency: "chf" });
   assert(ok.ok);
-  assert.strictEqual(ok.view.topUp.monthly, "CHF 581.34");
-  // Crash toggle off: no crash card. A deadline before year 3: crash reported as not run.
-  assert.strictEqual(coach.coachDemoView(prefill, { crash: false, currency: "chf" }).view.crash, null);
-  assert.strictEqual(coach.coachDemoView({ ...prefill, deadline: "2" }, { crash: true, currency: "chf" }).view.crash.status, "outside");
+  assert.strictEqual(ok.plan.options.morePerMonth.monthly, 581.34);
+  assert.deepStrictEqual(Object.keys(ok.readAs), [], "input the bot's parser takes as is gets no note");
   // A goal the baseline reaches needs no top-up.
   assert.strictEqual(coach.coachDemoView({ ...prefill, target: "50000" }, { currency: "chf" }).view.topUp, null);
+});
+
+test("Demo reads unambiguous phone input and refuses ambiguous amounts; Telegram's parser is unchanged", () => {
+  const coach = loadDemoCoach();
+  const monthly = (text) => coach.coachDemoView({ target: "100000", monthly: text, deadline: "10" }, { currency: "chf" });
+
+  const read = [
+    ["500,50", 500.5, "Read as 500.50"],
+    ["500,5", 500.5, "Read as 500.50"],
+    ["1’000", 1000, "Read as 1000.00"],
+    ["1'000.50", 1000.5, "Read as 1000.50"],
+    ["1’000,50", 1000.5, "Read as 1000.50"],
+    ["1.000,50", 1000.5, "Read as 1000.50"],
+    ["1.000.000", 1000000, "Read as 1000000.00"],
+    [" 500,50 ", 500.5, "Read as 500.50"]
+  ];
+  for (const [text, value, note] of read) {
+    const r = monthly(text);
+    assert(r.ok, `${text}: ${JSON.stringify(r.errors)}`);
+    assert.strictEqual(r.plan.input.monthly, value, text);
+    assert.strictEqual(r.readAs.monthly, note, `${text} is never changed silently`);
+  }
+
+  // Forms the bot's parser already reads one way only pass through untouched.
+  for (const [text, value] of [["500.50", 500.5], ["1,000.50", 1000.5], ["1,000,000", 1000000], ["500", 500]]) {
+    const r = monthly(text);
+    assert(r.ok && r.plan.input.monthly === value && r.readAs.monthly === undefined, text);
+  }
+
+  // One separator followed by exactly three digits: thousands or decimals? Refused, not guessed.
+  for (const text of ["1,000", "1.000", "500,505", "100,000"]) {
+    const r = monthly(text);
+    assert.strictEqual(r.ok, false, text);
+    assert(r.errors.monthly.includes("unclear"), r.errors.monthly);
+  }
+  const target = coach.coachDemoView({ target: "100,000", monthly: "500", deadline: "10" }, { currency: "chf" });
+  assert(!target.ok && target.errors.target.includes("could mean 100000 or 100"), JSON.stringify(target.errors));
+  assert(monthly("1 000").errors.monthly.includes("1000.50"), "other input gets the format hint");
+  assert.strictEqual(monthly("500,5,0").ok, false);
+
+  // Telegram keeps its own rules: dot decimals, comma grouping, nothing else.
+  assert.deepStrictEqual(parseCoachField("monthly", "500.50"), { ok: true, value: 500.5 });
+  assert.deepStrictEqual(parseCoachField("monthly", "1,000"), { ok: true, value: 1000 });
+  assert.deepStrictEqual(parseCoachField("target", "100,000"), { ok: true, value: 100000 });
+  for (const text of ["500,50", "1’000", "1'000", "1.000,50", "1.000.000"]) {
+    assert.strictEqual(parseCoachField("monthly", text).ok, false, `Telegram still refuses ${text}`);
+  }
+  // The deadline field is not rewritten.
+  assert.strictEqual(coach.coachDemoView({ target: "100000", monthly: "500", deadline: "7,5" }, { currency: "chf" }).ok, false);
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

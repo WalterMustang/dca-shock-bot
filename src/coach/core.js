@@ -47,6 +47,33 @@ function parseCoachField(field, text) {
 }
 
 const DEMO_FIELDS = ["target", "monthly", "deadline"];
+const DEMO_AMOUNT_FIELDS = ["target", "monthly"];
+
+/**
+ * Read a demo amount typed on a phone keyboard, before the bot's own parser sees it.
+ * Only forms with one possible reading are rewritten; Telegram's parser is not changed.
+ *
+ *   "500,50", "500,5"        comma decimal (a thousands group always has 3 digits) -> "500.50"
+ *   "1’000", "1'000.50"      Swiss apostrophe grouping -> "1000", "1000.50"
+ *   "1.000,50", "1.000.000"  dot grouping with a comma decimal, or several dot groups
+ *
+ * One comma or one dot followed by exactly three digits ("1,000", "1.000") could be a
+ * thousands separator or a decimal point, so it is refused as ambiguous instead of guessed.
+ * Anything else is passed on unchanged, for parseCoachField to accept or refuse.
+ *
+ * @param {string} text
+ * @returns {{ok:true, text:string, normalized:boolean}|{ok:false, reason:"ambiguous"}}
+ */
+function normalizeDemoAmount(text) {
+  const s = String(text == null ? "" : text).trim();
+  if (/^\d{1,3}[.,]\d{3}$/.test(s)) return { ok: false, reason: "ambiguous" };
+  let out = null;
+  if (/^\d+,\d{1,2}$/.test(s)) out = s.replace(",", ".");
+  else if (/^\d{1,3}(?:['’]\d{3})+(?:[.,]\d{1,2})?$/.test(s)) out = s.replace(/['’]/g, "").replace(",", ".");
+  else if (/^\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(s)) out = s.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(?:\.\d{3}){2,}$/.test(s)) out = s.replace(/\./g, "");
+  return out === null ? { ok: true, text: s, normalized: false } : { ok: true, text: out, normalized: true };
+}
 
 /**
  * Browser demo result for the three Coach answers, as typed.
@@ -67,13 +94,26 @@ function coachDemoView(answers, options = {}) {
 
   const errors = {};
   const values = {};
+  // How a rewritten amount was read ("Read as 500.50"), so nothing changes silently.
+  const readAs = {};
   for (const field of DEMO_FIELDS) {
-    const raw = Object.prototype.hasOwnProperty.call(src, field) ? src[field] : "";
+    let raw = Object.prototype.hasOwnProperty.call(src, field) ? src[field] : "";
+    if (DEMO_AMOUNT_FIELDS.includes(field)) {
+      const amount = normalizeDemoAmount(raw);
+      if (!amount.ok) {
+        errors[field] = coachFieldError(field, amount.reason, curr, raw);
+        continue;
+      }
+      raw = amount.text;
+    }
     const parsed = parseCoachField(field, raw);
+    if (parsed.ok && DEMO_AMOUNT_FIELDS.includes(field) && raw !== String(src[field]).trim()) {
+      readAs[field] = `Read as ${parsed.value.toFixed(2)}`;
+    }
     if (parsed.ok) values[field] = parsed.value;
-    else errors[field] = coachFieldError(field, parsed.reason, curr);
+    else errors[field] = coachFieldError(field, parsed.reason, curr, raw);
   }
-  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  if (Object.keys(errors).length > 0) return { ok: false, errors, readAs };
 
   const input = { target: values.target, monthly: values.monthly, months: values.deadline };
   const plan = planCoach(input);
@@ -115,6 +155,7 @@ function coachDemoView(answers, options = {}) {
   return {
     ok: true,
     plan,
+    readAs,
     view: {
       goal: money(input.target),
       monthly: money(input.monthly),
@@ -128,7 +169,13 @@ function coachDemoView(answers, options = {}) {
   };
 }
 
-function coachFieldError(field, reason, curr) {
+function coachFieldError(field, reason, curr, raw) {
+  if (reason === "ambiguous") {
+    const s = String(raw).trim();
+    const digits = s.replace(/[.,]/, "");
+    const decimal = Number(s.replace(",", "."));
+    return `"${s}" is unclear: it could mean ${digits} or ${decimal}. Type ${digits} without a separator, and use a dot only for cents.`;
+  }
   if (reason === "currency") return "Enter a plain number; leave out currency symbols and codes.";
   if (reason === "range") {
     const lim = COACH_LIMITS[field];
@@ -137,7 +184,9 @@ function coachFieldError(field, reason, curr) {
       ? `Enter ${lim.min} to ${lim.max} years.`
       : `Enter ${formatting.formatMoney(lim.min, curr, deps)} to ${formatting.formatMoney(lim.max, curr, deps)}.`;
   }
-  return "Enter a plain number, like 50000.";
+  return DEMO_AMOUNT_FIELDS.includes(field)
+    ? "Enter a plain number, with a dot for cents, like 1000.50."
+    : "Enter a plain number of years, like 10 or 7.5.";
 }
 
 module.exports = {
@@ -148,5 +197,6 @@ module.exports = {
   simulateDCA,
   planCoach,
   parseCoachField,
+  normalizeDemoAmount,
   coachDemoView
 };
