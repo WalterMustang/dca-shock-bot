@@ -7,6 +7,7 @@ const parsingModule = require("./src/parsing/commands");
 const formattingModule = require("./src/ui/formatting");
 const coachCore = require("./src/coach/core");
 const {
+  PRESETS,
   DEFAULTS,
   LIMITS,
   CURRENCIES,
@@ -48,12 +49,6 @@ const bot = new Telegraf(token);
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants & Presets
 // ─────────────────────────────────────────────────────────────────────────────
-
-const PRESETS = {
-  base: { weeklyAmount: 100, years: 10, annualReturnPct: 7, annualFeePct: 0, shockPct: -30, shockYear: 3 },
-  bull: { weeklyAmount: 100, years: 10, annualReturnPct: 12, annualFeePct: 0, shockPct: null, shockYear: null },
-  pain: { weeklyAmount: 100, years: 10, annualReturnPct: 7, annualFeePct: 0, shockPct: -50, shockYear: 2 }
-};
 
 // ETF presets with historical average returns (based on long-term data)
 const ETF_PRESETS = {

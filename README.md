@@ -58,16 +58,18 @@ Nominal values: no inflation, fees or taxes. Currency is a display setting, not 
 
 ### Browser demo (no Telegram)
 
-[Open the live demo](https://waltermustang.github.io/dca-shock-bot/). `demo/` is a static, mobile-friendly page that runs this same Coach example in the browser: edit the goal, monthly amount and years, and toggle the crash scenario. It shows the projected balance, the gap to the goal and the monthly amount needed to the cent, using the selected scenario assumptions. Results are illustrative. There is no backend, account, API key, analytics or saved plan.
+[Open the live demo](https://waltermustang.github.io/dca-shock-bot/). `demo/` is a static, mobile-friendly page with two tabs. **Coach** (the default) runs this same Coach example in the browser: edit the goal, monthly amount and years, and toggle the crash scenario. It shows the projected balance, the gap to the goal and the monthly amount needed to the cent, using the selected scenario assumptions. Results are illustrative. There is no backend, account, API key, analytics or saved plan.
 
 ```sh
 npm run build:demo   # writes demo/dist/
 npm run demo         # builds, then serves http://localhost:8080/
 ```
 
-Amounts take plain digits with a dot for cents (`1000.50`). The demo also reads unambiguous phone input such as `500,50` or `1’000` and says how it read it. It refuses `1,000` or `1.000`, which could mean a thousand or one, instead of guessing. Telegram's `/coach` parser is unchanged. You can also open `demo/dist/index.html` directly. The page uses the bot's own calculation: `scripts/build-demo.js` bundles `src/coach/core.js` and the `src/` modules it needs, never `index.js` or Telegraf.
+Amounts take plain digits with a dot for cents (`1000.50`). The demo also reads unambiguous phone input such as `500,50` or `1’000` and says how it read it. It refuses `1,000` or `1.000`, which could mean a thousand or one, instead of guessing. Telegram's `/coach` parser is unchanged. **[Simulator](https://waltermustang.github.io/dca-shock-bot/#simulator)** is the browser version of `/dca`: set a weekly or monthly contribution, years and an assumed annual return (fees and inflation under Advanced), or start from the bot's Base, Bull and Pain presets. It charts money contributed against the projected balance. With an optional crash, it overlays the same plan without the crash and shows the difference. Balances are nominal; the inflation-adjusted figure is labelled separately. Out-of-range values are limited exactly as `/dca` limits them, with a note saying so.
 
-#### Customize scenario presets in a fork
+You can also open `demo/dist/index.html` directly. Both tabs use the bot's own calculations, and the charts are drawn in the browser: `scripts/build-demo.js` bundles `src/coach/core.js`, `src/sim/demo.js` and the `src/` modules they need, never `index.js` or Telegraf.
+
+#### Customize Coach presets in a fork
 
 Edit [`demo/presets.json`](demo/presets.json), then run `npm run build:demo` again.
 The checked-in **Shorter savings goal** entry is an example. Each object needs a
@@ -81,7 +83,8 @@ and applies its assumptions; the amounts, deadline and crash toggle remain
 editable. Invalid entries fail the build with the scenario and field. Presets
 are bundled as a local file, so opening the built HTML directly still works.
 
-![DCA Coach browser demo on a phone](docs/demo-coach-phone.png)
+![DCA Coach tab of the browser demo on a phone](docs/demo-coach-phone.png)
+![Simulator tab of the browser demo on a phone, with a crash and the no-crash overlay](docs/demo-simulator-phone.png)
 
 More quick tries (the classic simulator and comparison):
 

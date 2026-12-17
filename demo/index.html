@@ -5,16 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>DCA Coach demo</title>
+  <title>DCA Shock Bot demo: Coach and Simulator</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main class="page">
-    <header class="intro">
+    <header class="site-header">
       <p class="eyebrow">Browser demo · no Telegram needed</p>
-      <h1>🧭 DCA Coach</h1>
-      <p>Will a monthly contribution reach your savings goal? The same calculation as <code>/coach</code> in the Telegram bot, running entirely in your browser.</p>
+      <h1>DCA Shock Bot</h1>
+      <div class="tabs" role="tablist" aria-label="Demo tools">
+        <button type="button" class="tab" role="tab" id="tab-coach" aria-controls="panel-coach" aria-selected="true" data-hash="coach">🧭 Coach</button>
+        <button type="button" class="tab" role="tab" id="tab-simulator" aria-controls="panel-simulator" aria-selected="false" tabindex="-1" data-hash="simulator">📈 Simulator</button>
+      </div>
     </header>
+
+    <section class="panel" id="panel-coach" role="tabpanel" aria-labelledby="tab-coach">
+    <div class="intro">
+      <h2 class="panel-title">🧭 DCA Coach</h2>
+      <p>Will a monthly contribution reach your savings goal? The same calculation as <code>/coach</code> in the Telegram bot, running entirely in your browser.</p>
+    </div>
 
     <form id="coach-form" class="card form" novalidate>
       <div class="field" id="scenario-field" hidden>
@@ -74,14 +83,147 @@
       <p class="card invalid" id="invalid" hidden>Fix the highlighted value to see results.</p>
     </section>
 
-    <footer class="notes">
+    <div class="notes">
       <p><strong>Illustrative results, not predictions or financial advice.</strong> The baseline rate and crash assumptions are shown above. Nominal values: no inflation, fees or taxes. CHF is a display label; nothing is converted.</p>
-      <p>Nothing you type is saved or sent anywhere. There is no account, tracking or server: refresh the page and it starts over.</p>
       <p>Want the full Coach, with the lower-return scenario and a longer-timeline option? Send <code>/coach</code> to <a href="https://t.me/DcaShockBot" rel="noopener noreferrer">@DcaShockBot</a> on Telegram.</p>
+    </div>
+    </section>
+
+    <section class="panel" id="panel-simulator" role="tabpanel" aria-labelledby="tab-simulator" hidden>
+      <div class="intro">
+        <h2 class="panel-title">📈 DCA Simulator</h2>
+        <p>See how regular contributions might grow, and what one market crash could do to them. The same simulation as <code>/dca</code> in the Telegram bot, running entirely in your browser.</p>
+      </div>
+
+      <div class="presets" role="group" aria-label="Presets from the bot">
+        <span class="presets-label">Presets</span>
+        <div class="preset-buttons" id="sim-presets"></div>
+      </div>
+
+      <form id="sim-form" class="card form" novalidate>
+        <div class="field">
+          <label for="sim-amount">Contribution <span class="unit" id="sim-amount-unit">per week</span></label>
+          <div class="input-row">
+            <input id="sim-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="sim-amount-note sim-amount-error">
+            <select id="sim-currency" name="currency" aria-label="Currency label"></select>
+          </div>
+          <p class="note" id="sim-amount-note" aria-live="polite"></p>
+          <p class="error" id="sim-amount-error" aria-live="polite"></p>
+        </div>
+        <fieldset class="field segmented">
+          <legend>Cadence</legend>
+          <label><input type="radio" name="cadence" value="weekly" checked><span>Weekly</span></label>
+          <label><input type="radio" name="cadence" value="monthly"><span>Monthly</span></label>
+        </fieldset>
+        <div class="field-pair">
+          <div class="field">
+            <label for="sim-years">Years</label>
+            <input id="sim-years" name="years" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="sim-years-note sim-years-error">
+            <p class="note" id="sim-years-note" aria-live="polite"></p>
+            <p class="error" id="sim-years-error" aria-live="polite"></p>
+          </div>
+          <div class="field">
+            <label for="sim-returnPct">Annual return <span class="unit">%</span></label>
+            <input id="sim-returnPct" name="returnPct" type="text" autocomplete="off" spellcheck="false" aria-describedby="sim-returnPct-hint sim-returnPct-note sim-returnPct-error">
+            <p class="hint" id="sim-returnPct-hint">Assumed, e.g. <span class="example">7</span> or <span class="example">-2</span></p>
+            <p class="note" id="sim-returnPct-note" aria-live="polite"></p>
+            <p class="error" id="sim-returnPct-error" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <label class="toggle" for="sim-crash">
+          <input id="sim-crash" name="crash" type="checkbox" role="switch">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span>Add a market crash</span>
+        </label>
+        <div class="field-pair" id="sim-crash-fields" hidden>
+          <div class="field">
+            <label for="sim-crashSize">Crash size <span class="unit">% drop</span></label>
+            <input id="sim-crashSize" name="crashSize" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="sim-crashSize-note sim-crashSize-error">
+            <p class="note" id="sim-crashSize-note" aria-live="polite"></p>
+            <p class="error" id="sim-crashSize-error" aria-live="polite"></p>
+          </div>
+          <div class="field">
+            <label for="sim-crashYear">In year</label>
+            <input id="sim-crashYear" name="crashYear" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="sim-crashYear-note sim-crashYear-error">
+            <p class="note" id="sim-crashYear-note" aria-live="polite"></p>
+            <p class="error" id="sim-crashYear-error" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <details class="advanced">
+          <summary>Advanced: fees and inflation</summary>
+          <div class="field-pair">
+            <div class="field">
+              <label for="sim-feePct">Annual fee <span class="unit">%</span></label>
+              <input id="sim-feePct" name="feePct" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="sim-feePct-note sim-feePct-error">
+              <p class="note" id="sim-feePct-note" aria-live="polite"></p>
+              <p class="error" id="sim-feePct-error" aria-live="polite"></p>
+            </div>
+            <div class="field">
+              <label for="sim-inflationPct">Inflation <span class="unit">%/yr</span></label>
+              <input id="sim-inflationPct" name="inflationPct" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="sim-inflationPct-hint sim-inflationPct-note sim-inflationPct-error">
+              <p class="hint" id="sim-inflationPct-hint">Only for the "today's money" figure</p>
+              <p class="note" id="sim-inflationPct-note" aria-live="polite"></p>
+              <p class="error" id="sim-inflationPct-error" aria-live="polite"></p>
+            </div>
+          </div>
+        </details>
+      </form>
+
+      <section class="results" id="sim-results" aria-labelledby="sim-results-heading">
+        <h3 class="section-label" id="sim-results-heading">Illustrative results <span class="muted">· not a prediction</span></h3>
+        <div id="sim-output">
+          <figure class="card chart-card">
+            <figcaption class="result-label" id="sim-chart-title">Contributed vs projected balance</figcaption>
+            <div class="chart" id="sim-chart"></div>
+            <ul class="legend" id="sim-legend">
+              <li><span class="swatch swatch-contributed" aria-hidden="true"></span>Money contributed</li>
+              <li><span class="swatch swatch-balance" aria-hidden="true"></span>Projected balance</li>
+              <li id="sim-legend-nocrash" hidden><span class="swatch swatch-nocrash" aria-hidden="true"></span>Same plan without the crash</li>
+            </ul>
+          </figure>
+
+          <div class="stat-grid" aria-live="polite">
+            <article class="card result">
+              <p class="result-label">Total contributed</p>
+              <p class="big" id="sim-contributed"></p>
+              <p class="muted" id="sim-contributed-detail"></p>
+            </article>
+            <article class="card result">
+              <p class="result-label">Ending balance <span class="tag">nominal</span></p>
+              <p class="big" id="sim-ending"></p>
+              <p class="muted" id="sim-ending-detail"></p>
+            </article>
+            <article class="card result" id="sim-crash-card" hidden>
+              <p class="result-label">Difference the crash made</p>
+              <p class="big" id="sim-crash-cost"></p>
+              <p id="sim-crash-detail"></p>
+            </article>
+            <article class="card result real">
+              <p class="result-label">In today's money <span class="tag">inflation-adjusted</span></p>
+              <p class="big" id="sim-real"></p>
+              <p class="muted" id="sim-real-detail"></p>
+            </article>
+          </div>
+        </div>
+        <p class="card invalid" id="sim-invalid" hidden>Fix the highlighted value to see results.</p>
+      </section>
+
+      <div class="notes">
+        <p><strong>Illustrative results, not predictions or financial advice.</strong> A constant assumed return, compounded every week or month, with at most one crash. No taxes; fees as you set them. Balances are nominal; only "today's money" is adjusted for inflation. The currency is a display label; nothing is converted.</p>
+        <p>Presets use the bot's <code>/base</code>, <code>/bull</code> and <code>/pain</code> values. Want buttons, ETF presets and saved scenarios? Send <code>/dca</code> to <a href="https://t.me/DcaShockBot" rel="noopener noreferrer">@DcaShockBot</a> on Telegram.</p>
+      </div>
+    </section>
+
+    <footer class="notes site-footer">
+      <p>Nothing you type is saved or sent anywhere. There is no account, tracking or server, and the charts are drawn in your browser: refresh the page and it starts over.</p>
     </footer>
   </main>
-  <script src="coach-core.js"></script>
+  <script src="demo-core.js"></script>
+  <script src="tabs.js"></script>
   <script src="presets.js"></script>
   <script src="app.js"></script>
+  <script src="simulator.js"></script>
 </body>
 </html>
