@@ -217,8 +217,8 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
  * The image behind "Download image" for the plan in `result` (a simulatorDemoView result).
  *
  * By default it is private: the chart is indexed (money put in by the end = 100) and nothing
- * in it, text or metadata, is an exact contribution or balance. `amounts: true` is the
- * visitor's explicit opt-in to exact amounts. The no-crash line and its stats appear only
+ * in it, text or metadata, is a contribution, balance or other monetary amount. `amounts: true` is the
+ * visitor's explicit opt-in to monetary amounts (totals rounded to whole currency units). The no-crash line and its stats appear only
  * when the plan has a crash.
  *
  * @param {object} result From simulatorDemoView
@@ -290,7 +290,7 @@ function simulatorImage(result, options = {}) {
     stats,
     footer: [
       "Illustrative, not a prediction. A constant assumed return, compounded each " + view.cadence + "; no taxes; balances are nominal.",
-      amounts ? "Exact amounts are included because the sharer chose to show them." : "Amounts are hidden: every value is indexed so the money put in by the end is 100."
+      amounts ? "Monetary amounts are shown because the sharer chose to show them; totals are rounded to whole currency units." : "Amounts are hidden: every value is indexed so the money put in by the end is 100."
     ],
     url
   };

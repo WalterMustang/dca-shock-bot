@@ -1,5 +1,5 @@
 // The Simulator's "Download image": a standalone SVG of one hypothetical plan, as a string.
-// Built from a plain model (see simulatorImage in demo.js) that either holds exact amounts or,
+// Built from a plain model (see simulatorImage in demo.js) that either holds monetary amounts or,
 // by default, only indexed values, so a private image cannot leak a contribution or balance.
 // No Node or browser APIs: scripts/build-demo.js bundles it for the browser.
 

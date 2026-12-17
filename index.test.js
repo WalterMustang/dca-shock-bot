@@ -2644,7 +2644,7 @@ test("Simulator image, private: the same shape gives the same image whatever the
   assert.strictEqual(a, b, "the image cannot reveal the contribution");
   assert.strictEqual(a, c);
   const exact = (amount) => imageFor({ ...IMG_FORM, amount }, { amounts: true }).image.svg;
-  assert.notStrictEqual(exact("137.25"), exact("5"), "opting in does show the amounts");
+  assert.notStrictEqual(exact("137.25"), exact("5"), "opting in does show the monetary amounts");
 });
 
 test("Simulator image, private: values are indexed to the money put in", () => {
@@ -2677,7 +2677,7 @@ test("Simulator image, private, crash on: the no-crash comparison and the crash 
   assert(image.svg.includes("#c2410c"), "crash marker");
 });
 
-test("Simulator image, opt-in: exact amounts are right, with crash on and off", () => {
+test("Simulator image, opt-in: monetary amounts are right (totals rounded to whole units), with crash on and off", () => {
   const on = imageFor(IMG_FORM, { amounts: true });
   const t = svgTexts(on.image.svg).join("\n");
   assert.strictEqual(on.image.amounts, true);
@@ -2685,7 +2685,7 @@ test("Simulator image, opt-in: exact amounts are right, with crash on and off", 
   assert.deepStrictEqual(plain(on.image.model.stats.map((s) => s.value)), ["$71,370", "$90,644", "$102,087", "−$11,443 (−11.2%)"]);
   assert.deepStrictEqual(plain(on.image.model.stats.map((s) => s.value).slice(0, 3)), [on.result.view.contributed, on.result.view.ending, on.result.view.crash.withoutCrash]);
   assert(/\$150k|\$100k/.test(t), "money axis");
-  assert(/Amounts in USD, a label only/.test(t) && /Exact amounts are included/.test(t) && !/Exact amounts hidden/.test(t));
+  assert(/Amounts in USD, a label only/.test(t) && /Monetary amounts are shown/.test(t) && /rounded to whole currency units/.test(t) && !/Exact amounts hidden/.test(t) && !/[Ee]xact/.test(t));
   assert.strictEqual(on.image.fileName, "dca-simulator-plan-amounts.png");
   const off = imageFor({ ...IMG_FORM, crash: false, currency: "chf" }, { amounts: true });
   const t2 = svgTexts(off.image.svg).join("\n");
@@ -2710,8 +2710,9 @@ test("Simulator image: the page has a preview with a private default and an expl
   assert(/id="sim-share-open"[^>]*aria-expanded="false"[^>]*>🖼️ Download image</.test(html));
   assert(/id="sim-share"[^>]*hidden/.test(html), "preview closed until asked for");
   assert(/<input id="sim-share-amounts" type="checkbox"(?![^>]*checked)[^>]*>/.test(html), "amounts are off by default");
-  assert(/Show exact amounts in the image/.test(html));
+  assert(/Show monetary amounts in the image/.test(html) && !/Show exact amounts/.test(html));
   const js = demoFs.readFileSync("./demo/simulator.js", "utf8");
+  assert(/Monetary amounts are on:[^"]*rounded to whole currency units/.test(js) && !/Exact amounts are on/.test(js), "the opt-in warning promises no exact precision");
   assert(/shareAmounts\.checked = false; \/\/ every preview starts private/.test(js), "each preview opens private");
   assert(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie/.test(js + demoFs.readFileSync("./demo/export.js", "utf8")), "no uploads or saved plans");
 });

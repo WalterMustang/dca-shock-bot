@@ -197,7 +197,7 @@
 
   var PRIVATE_TEXT = "Private by default: the chart is indexed so the money put in by the end is 100. " +
     "No contribution, balance or currency amount appears in the image, in its text or in its file.";
-  var AMOUNTS_TEXT = "Exact amounts are on: the contribution, the money put in and the balances are readable by anyone you send this image to.";
+  var AMOUNTS_TEXT = "Monetary amounts are on: the contribution, the money put in and the balances (totals rounded to whole currency units) are readable by anyone you send this image to.";
 
   function dropShareUrl() {
     if (shareUrl) URL.revokeObjectURL(shareUrl);
