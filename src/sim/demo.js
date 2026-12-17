@@ -81,15 +81,27 @@ function presetForm(key) {
   return form;
 }
 
-/** Evenly spaced chart points, always keeping the last period. */
+/**
+ * Evenly spaced chart points. Always keeps the last period and, with a crash, the period
+ * just before it and the crash period itself, so the drop is drawn where the simulation
+ * applied it instead of being smoothed across skipped points.
+ */
 function chartData(sim, comparison) {
   const p = sim.params;
   const perYear = p.frequency === "monthly" ? 12 : 52;
   const n = sim.series.length;
   const step = Math.max(1, Math.ceil(n / CHART_POINTS));
+  const keep = new Set();
+  for (let i = step - 1; i < n; i += step) keep.add(i);
+  if (n > 0) keep.add(n - 1);
+  // series[i] is the balance at the end of period i + 1; index -1 is the starting point.
+  const crashIndex = sim.shockPeriod ? sim.shockPeriod - 1 : null;
+  if (crashIndex !== null && crashIndex < n) {
+    keep.add(crashIndex);
+    if (crashIndex >= 1) keep.add(crashIndex - 1);
+  }
   const points = [{ year: 0, contributed: 0, balance: 0, noCrash: comparison ? 0 : null }];
-  for (let i = step - 1; i < n; i += step) points.push(point(i));
-  if (n > 0 && (n - 1) % step !== step - 1) points.push(point(n - 1));
+  for (const i of [...keep].sort((a, b) => a - b)) points.push(point(i));
   function point(i) {
     return {
       year: (i + 1) / perYear,
@@ -100,7 +112,10 @@ function chartData(sim, comparison) {
     };
   }
   const max = Math.max(1, ...points.map((pt) => Math.max(pt.contributed, pt.balance, pt.noCrash || 0)));
-  return { points, max, years: p.years };
+  // The marker sits at the simulated crash period, not at the typed year: a crash in
+  // year 2.3 of a weekly plan lands in week 119, i.e. year 119 / 52.
+  const crashYear = crashIndex !== null ? sim.shockPeriod / perYear : null;
+  return { points, max, years: p.years, crashYear };
 }
 
 /**

@@ -2209,6 +2209,78 @@ test("Simulator labels nominal and inflation-adjusted results apart, in en-US", 
   assert(pts.length <= 122);
 });
 
+/**
+ * Check that a Simulator chart plots the crash at the simulated period: the points just
+ * before and at the crash are kept, the marker sits there, and the final point remains.
+ */
+function assertCrashCharted(name, result, expectedPeriod, perYear) {
+  const { sim, comparison, view } = result;
+  const pts = view.chart.points;
+  const yearOf = (period) => period / perYear;
+  assert.strictEqual(sim.shockPeriod, expectedPeriod, `${name}: simulated crash period`);
+  assert.strictEqual(view.chart.crashYear, yearOf(expectedPeriod), `${name}: marker at the crash period`);
+
+  const at = pts.findIndex((pt) => pt.year === yearOf(expectedPeriod));
+  assert(at > 0, `${name}: crash period ${expectedPeriod} is plotted`);
+  const before = pts[at - 1];
+  assert.strictEqual(before.year, yearOf(expectedPeriod - 1), `${name}: the period just before the crash is the previous point`);
+  assert.strictEqual(before.balance, sim.series[expectedPeriod - 2]);
+  assert.strictEqual(pts[at].balance, sim.series[expectedPeriod - 1]);
+  // One period: one contribution and one period of return, then the crash. The drop is drawn there.
+  assert(pts[at].balance < before.balance * 0.8, `${name}: the drop happens between these two points`);
+  // The no-crash overlay is plotted at the same periods, from the unchanged comparison.
+  assert.strictEqual(before.noCrash, comparison.sim.series[expectedPeriod - 2]);
+  assert.strictEqual(pts[at].noCrash, comparison.sim.series[expectedPeriod - 1]);
+  // Final point kept; points stay in order and few.
+  assert.strictEqual(pts.at(-1).year, sim.params.years);
+  assert.strictEqual(pts.at(-1).balance, sim.finalValue);
+  assert.strictEqual(pts.at(-1).noCrash, comparison.sim.finalValue);
+  assert(pts.every((pt, i) => i === 0 || pt.year > pts[i - 1].year), `${name}: points in order`);
+  assert(pts.length <= 124, `${name}: ${pts.length} points`);
+}
+
+test("Simulator chart keeps the actual crash week in a 50-year weekly plan", () => {
+  const Sim = loadDemoSimulator();
+  const form = { amount: "100", cadence: "weekly", years: "50", returnPct: "7", feePct: "0", inflationPct: "3", crash: true, crashSize: "30", crashYear: "3" };
+  const result = Sim.simulatorDemoView(form);
+  assert(result.ok);
+  // 2600 weeks sampled every 22: weeks 154 and 176 are sampled, the crash in week 156 is not.
+  assert.strictEqual(result.sim.series.length, 2600);
+  assertCrashCharted("50y weekly", result, 156, 52);
+  // The simulation itself is the bot's, unchanged.
+  const telegram = bot.parseDcaCommand("/dca 100 50 7 shock -30 at 3");
+  assert.deepStrictEqual(simNumbers(result.sim), simNumbers(bot.simulateDCA(telegram)));
+  assert.strictEqual(bot.simulateDCA(telegram).shockPeriod, 156);
+  assert.deepStrictEqual(simNumbers(result.comparison.sim), simNumbers(bot.simulateDCA(bot.parseDcaCommand("/dca 100 50 7"))));
+});
+
+test("Simulator chart places a fractional-year monthly crash at its simulated month", () => {
+  const Sim = loadDemoSimulator();
+  // 35 years monthly = 420 months sampled every 4 (indices 3, 7, 11, ...). A crash at year 7.3
+  // is applied in month floor(7.3 * 12) = 87 (index 86), so it and month 86 fall between samples.
+  const form = { amount: "500", cadence: "monthly", years: "35", returnPct: "8", feePct: "0.25", inflationPct: "3", crash: true, crashSize: "40", crashYear: "7.3" };
+  const result = Sim.simulatorDemoView(form);
+  assert(result.ok);
+  assertCrashCharted("35y monthly, crash at 7.3", result, 87, 12);
+  assert.strictEqual(result.view.chart.crashYear, 7.25, "marker at month 87, not at the typed 7.3");
+  assert.strictEqual(result.view.crash.year, 7.3, "the typed crash year is still what the text reports");
+  assert.deepStrictEqual(simNumbers(result.sim), simNumbers(bot.simulateDCA(bot.parseDcaCommand("/dca 500 35 8 monthly fee 0.25 shock -40 at 7.3"))));
+
+  // A crash in the first period: the point before it is the starting point.
+  const first = Sim.simulatorDemoView({ ...form, crashYear: "0" });
+  assert.strictEqual(first.sim.shockPeriod, 1);
+  assert.strictEqual(first.view.chart.points[1].year, 1 / 12);
+  assert.strictEqual(first.view.chart.crashYear, 1 / 12);
+  // A crash year past the end is clamped to the last month; that month is the final point.
+  const last = Sim.simulatorDemoView({ ...form, crashYear: "40" });
+  assert.strictEqual(last.sim.shockPeriod, 420);
+  assert.strictEqual(last.view.chart.crashYear, 35);
+  assert.strictEqual(last.view.chart.points.at(-1).balance, last.sim.finalValue);
+  assert.strictEqual(last.view.chart.points.at(-2).year, 419 / 12);
+  // No crash: no marker.
+  assert.strictEqual(Sim.simulatorDemoView({ ...form, crash: false }).view.chart.crashYear, null);
+});
+
 test("Demo page: Coach is still the default tab, and every asset path is relative", () => {
   const html = demoFs.readFileSync("./demo/index.html", "utf8");
   assert(/id="tab-coach"[^>]*aria-selected="true"/.test(html), "Coach selected at the page's own URL");

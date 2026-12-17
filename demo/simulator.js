@@ -157,8 +157,9 @@
     }
     var yearStep = years <= 5 ? 1 : years <= 12 ? 2 : years <= 25 ? 5 : 10;
     for (var yr = 0; yr <= years + 1e-9; yr += yearStep) {
-      var last = yr + yearStep > years + 1e-9;
-      var tick = svg("text", { x: x(yr), y: H - 8, class: "axis", "text-anchor": last && yr > 0 ? "end" : "middle" }, root);
+      // Right-align only a label at the chart's right edge, so it is not cut off.
+      var atEdge = yr > 0 && x(yr) > W - R - 16;
+      var tick = svg("text", { x: atEdge ? W - 2 : x(yr), y: H - 8, class: "axis", "text-anchor": atEdge ? "end" : "middle" }, root);
       tick.textContent = yr === 0 ? "0" : "Yr " + yr;
     }
 
@@ -166,13 +167,14 @@
       var pts = data.points.map(function (p) { return x(p.year).toFixed(1) + "," + y(p[key]).toFixed(1); }).join(" ");
       svg("polyline", { points: pts, class: "series " + cls, fill: "none" }, root);
     }
-    if (v.crash) {
-      var cx = x(Math.min(v.crash.year, years));
+    if (v.crash && data.crashYear !== null) {
+      // The period the simulation applied the crash in, which the chart always plots.
+      var cx = x(data.crashYear);
       svg("line", { x1: cx, x2: cx, y1: T, y2: H - B, class: "crash-mark" }, root);
       var ct = svg("text", { x: cx + 4, y: T + 10, class: "axis crash-label" }, root);
       ct.textContent = "−" + v.crash.sizePct + "%";
-      line("noCrash", "series-nocrash");
     }
+    if (v.crash) line("noCrash", "series-nocrash");
     line("contributed", "series-contributed");
     line("balance", "series-balance");
     box.appendChild(root);
