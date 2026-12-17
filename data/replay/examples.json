@@ -1,0 +1,10 @@
+[
+  {
+    "id": "btc-usd-100-weekly-5y",
+    "dataset": "btc-usd",
+    "title": "BTC/USD: $100 a week for five years",
+    "amount": 100,
+    "from": "2021-01-04",
+    "to": "2025-12-29"
+  }
+]

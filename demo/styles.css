@@ -48,7 +48,7 @@ body {
 
 .tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 0.25rem;
   padding: 0.25rem;
   background: var(--card);
@@ -149,6 +149,32 @@ body {
 .stat-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
 .stat-grid .big { font-size: 1.6rem; }
 .result.real { border-style: dashed; }
+
+.replay-title { margin: 0 0 0.2rem; font-size: 1.15rem; }
+.replay-chart { display: block; width: 100%; height: auto; margin: 0.6rem 0; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+.downloads { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 1rem;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button.secondary { color: var(--accent); background: transparent; }
+.button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.exact summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.facts { display: grid; grid-template-columns: 6.5rem 1fr; gap: 0.35rem 0.75rem; margin: 0.5rem 0 0; font-size: 0.92rem; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts a { color: var(--accent); }
 
 .site-footer { margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
 [hidden] { display: none !important; }
