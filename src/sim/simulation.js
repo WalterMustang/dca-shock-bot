@@ -202,16 +202,22 @@ function planCoach(input, deps) {
   let options = null;
   if (!baseline.reached) {
     // No starting balance, so the final value scales linearly with the contribution.
+    // Search in whole cents for the smallest amount that reaches the target; the
+    // estimate is only a starting point, since the simulator's arithmetic may not
+    // be exactly linear.
+    const reachesWithCents = (cents) => meets(run(cents / 100, months, COACH.baselineReturnPct).finalValue);
+    const maxCents = Math.round(maxMonthly * 100);
     const unitValue = run(1, months, COACH.baselineReturnPct).finalValue;
-    let amount = Math.ceil(target / unitValue);
-    while (amount <= maxMonthly && !meets(run(amount, months, COACH.baselineReturnPct).finalValue)) amount++;
-    const morePerMonth = amount > maxMonthly
+    let cents = Math.min(maxCents + 1, Math.max(1, Math.ceil((target / unitValue) * 100)));
+    while (cents <= maxCents && !reachesWithCents(cents)) cents++;
+    while (cents > 1 && cents <= maxCents && reachesWithCents(cents - 1)) cents--;
+    const morePerMonth = cents > maxCents
       ? { status: "unreachable", reason: "limit" }
       : {
         status: "ok",
-        monthly: amount,
-        extra: amount - monthly,
-        finalValue: run(amount, months, COACH.baselineReturnPct).finalValue
+        monthly: cents / 100,
+        extra: (cents - Math.round(monthly * 100)) / 100,
+        finalValue: run(cents / 100, months, COACH.baselineReturnPct).finalValue
       };
 
     let longer;

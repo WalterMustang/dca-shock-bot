@@ -1416,9 +1416,9 @@ test("coach: shortfall offers the smallest extra contribution and the shortest e
   const { morePerMonth, longer } = plan.options;
   assert.strictEqual(morePerMonth.status, "ok");
   assert(morePerMonth.monthly > 300);
-  assert.strictEqual(morePerMonth.extra, morePerMonth.monthly - 300);
+  assert.strictEqual(morePerMonth.extra, Math.round((morePerMonth.monthly - 300) * 100) / 100);
   assert(coachSim(morePerMonth.monthly, 120, COACH.baselineReturnPct).finalValue >= 60000);
-  assert(coachSim(morePerMonth.monthly - 1, 120, COACH.baselineReturnPct).finalValue < 60000);
+  assert(coachSim(morePerMonth.monthly - 0.01, 120, COACH.baselineReturnPct).finalValue < 60000);
 
   assert.strictEqual(longer.status, "ok");
   assert(longer.months > 120);
@@ -1430,6 +1430,21 @@ test("coach: shortfall offers the smallest extra contribution and the shortest e
   assert(msg.includes("Ways to close the gap"));
   assert(msg.includes("Contribute more"));
   assert(msg.includes("Take longer"));
+});
+
+test("coach: suggested top-up is the smallest cent amount that reaches the target", () => {
+  const plan = planCoach({ target: 100, monthly: 8, months: 12 });
+  const { morePerMonth } = plan.options;
+  assert.strictEqual(morePerMonth.status, "ok");
+  assert(coachSim(morePerMonth.monthly, 12, COACH.baselineReturnPct).finalValue >= 100);
+  assert(coachSim(Math.round(morePerMonth.monthly * 100 - 1) / 100, 12, COACH.baselineReturnPct).finalValue < 100);
+  assert(!Number.isInteger(morePerMonth.monthly));
+  assert.strictEqual(morePerMonth.extra, Math.round((morePerMonth.monthly - 8) * 100) / 100);
+
+  const msg = coachText(buildCoachMessage(plan, "usd", coachMsgDeps));
+  const shown = morePerMonth.monthly.toFixed(2);
+  assert(msg.includes(`$${shown}/month`), msg);
+  assert(msg.includes(`(+$${morePerMonth.extra.toFixed(2)})`), msg);
 });
 
 test("coach: zero contribution cannot be extended but can still be solved by contributing", () => {
@@ -1579,8 +1594,10 @@ test("coach: cents appear for fractional contributions and small gaps only", () 
   const nearText = coachText(buildCoachMessage(nearMiss, "usd", coachMsgDeps));
   assert(/short/.test(nearText) && /\$\d{2},\d{3}\.\d{2}/.test(nearText), nearText);
 
+  // Whole-unit input stays in whole units, except the suggested top-up, which is found to the cent.
   const whole = coachText(buildCoachMessage(planCoach({ target: 60000, monthly: 300, months: 120 }), "usd", coachMsgDeps));
-  assert(!/\.\d{2}\b/.test(whole.replace(/\d+\.\d+%/g, "")), whole);
+  const wholeRest = whole.split("\n").filter((l) => !l.includes("Contribute more")).join("\n");
+  assert(!/\.\d{2}\b/.test(wholeRest.replace(/\d+\.\d+%/g, "")), whole);
 
   const eur = coachText(buildCoachMessage(planCoach({ target: 13, monthly: 1.01, months: 12 }), "eur", coachMsgDeps));
   assert(eur.includes("€12.57") && !eur.includes("$"), eur);
