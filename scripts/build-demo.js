@@ -26,7 +26,7 @@ const REPLAY_DATA_FILE = "replay-data.js";
 const BUNDLE = "demo-core.js";
 const DEMO_DIR = path.join(ROOT, "demo");
 const OUT_DIR = path.join(DEMO_DIR, "dist");
-const STATIC_FILES = ["index.html", "app.js", "simulator.js", "replay.js", "tabs.js", "styles.css"];
+const STATIC_FILES = ["index.html", "app.js", "simulator.js", "replay.js", "export.js", "tabs.js", "styles.css"];
 const REQUIRE_PATTERN = /\brequire\(\s*(["'])([^"']+)\1\s*\)/g;
 
 const toId = (file) => path.relative(ROOT, file).split(path.sep).join("/");

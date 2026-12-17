@@ -2,28 +2,7 @@
 // file at build time and the chart on the page, so they always match.
 // No Node or browser APIs: scripts/build-demo.js bundles it for the browser too.
 
-const W = 1200;
-const H = 675;
-const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
-
-function esc(s) {
-  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
-function niceStep(max, count) {
-  const raw = max / count;
-  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
-  const norm = raw / mag;
-  return (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
-}
-
-/** "$25k", "$1.5M": short axis labels, the same in every locale. */
-function compactMoney(value, symbol) {
-  const trim = (n) => String(Math.round(n * 10) / 10);
-  if (value >= 1e6) return `${symbol}${trim(value / 1e6)}M`;
-  if (value >= 1e3) return `${symbol}${trim(value / 1e3)}k`;
-  return `${symbol}${Math.round(value)}`;
-}
+const { W, H, FONT, esc, niceStep, compactMoney } = require("../ui/svg");
 
 const dayNumber = (iso) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / 86400000;
 

@@ -135,3 +135,9 @@
 
 - Merged atom2558's PR #97 head (custom Coach presets, closes #93) into current main with their commits kept; conflicts were with the Replay tab (#99) in build-demo.js, the demo asset test and the README.
 - Presets stay on Coach only; Simulator keeps Base/Bull/Pain; Replay data and downloads unchanged. `npm run build:demo` now prints only the error (exit 1) for invalid presets or replay data.
+
+## Simulator "Download image" and tab order (2026-12-17, closes #95)
+
+- Simulator is now the default tab (clean URL); order is Simulator, Coach, Replay; #simulator, #coach and #replay deep links and arrow/Home/End keys work. README "Try DCA Coach" points to #coach.
+- "Download image" in the Simulator: preview, then PNG or SVG, built in the browser from the plan on screen (src/sim/image.js, demo/export.js shared with Replay). Private by default (indexed, no amounts anywhere in text or file); monetary amounts (totals rounded to whole currency units) are an explicit opt-in that resets each time the preview opens. No-crash line only when the crash is on.
+- CSP img-src gained blob: for the preview. Shared SVG helpers moved to src/ui/svg.js; the Replay SVG is byte-identical.

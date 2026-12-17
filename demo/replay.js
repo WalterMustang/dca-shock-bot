@@ -74,36 +74,12 @@
     dl.appendChild(dd);
   });
 
-  // PNG: draw the same SVG file onto a canvas in the browser. Nothing is uploaded.
+  // PNG: draw the same SVG file onto a canvas in the browser (demo/export.js). Nothing is uploaded.
   el("replay-png").addEventListener("click", function () {
     var note = el("replay-download-note");
     note.textContent = "";
-    var image = new Image();
-    image.onload = function () {
-      try {
-        var scale = 2;
-        var canvas = document.createElement("canvas");
-        canvas.width = 1200 * scale;
-        canvas.height = 675 * scale;
-        var ctx = canvas.getContext("2d");
-        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(function (blob) {
-          if (!blob) { note.textContent = "This browser could not make a PNG. Use the SVG download instead."; return; }
-          var url = URL.createObjectURL(blob);
-          var a = document.createElement("a");
-          a.href = url;
-          a.download = v.chartFile.replace(/\.svg$/, ".png");
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
-        }, "image/png");
-      } catch (e) {
-        // Pages opened from a file:// path cannot export a canvas in some browsers.
-        note.textContent = "PNG export needs the page served over http(s). Use the SVG download instead.";
-      }
-    };
-    image.onerror = function () { note.textContent = "The chart could not be loaded. Use the SVG download instead."; };
-    image.src = v.chartFile;
+    window.DcaExport.pngFromImage(v.chartFile).then(function (blob) {
+      window.DcaExport.save(blob, v.chartFile.replace(/\.svg$/, ".png"));
+    }, function (error) { note.textContent = error.message; });
   });
 })();

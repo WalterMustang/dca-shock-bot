@@ -14,6 +14,8 @@
   var crashToggle = document.getElementById("sim-crash");
   var currency = document.getElementById("sim-currency");
 
+  var lastResult = null;
+
   function el(id) { return document.getElementById(id); }
   function setText(id, text) { el(id).textContent = text; }
   function input(field) { return el("sim-" + field); }
@@ -91,7 +93,11 @@
 
     el("sim-output").hidden = !result.ok;
     el("sim-invalid").hidden = result.ok;
-    if (!result.ok) return;
+    if (!result.ok) {
+      lastResult = null;
+      refreshShare();
+      return;
+    }
 
     var v = result.view;
     var per = v.cadence;
@@ -111,6 +117,8 @@
         " for the same plan without the crash. Only the crash differs; every other input is the same.");
     }
     drawChart(v);
+    lastResult = result;
+    refreshShare();
   }
 
   function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
@@ -179,6 +187,77 @@
     line("balance", "series-balance");
     box.appendChild(root);
   }
+
+  // ── Download image (built in the browser from the plan on screen; nothing is uploaded) ──
+  var shareCard = el("sim-share");
+  var shareOpen = el("sim-share-open");
+  var shareAmounts = el("sim-share-amounts");
+  var shareImage = null;
+  var shareUrl = null;
+
+  var PRIVATE_TEXT = "Private by default: the chart is indexed so the money put in by the end is 100. " +
+    "No contribution, balance or currency amount appears in the image, in its text or in its file.";
+  var AMOUNTS_TEXT = "Monetary amounts are on: the contribution, the money put in and the balances (totals rounded to whole currency units) are readable by anyone you send this image to.";
+
+  function dropShareUrl() {
+    if (shareUrl) URL.revokeObjectURL(shareUrl);
+    shareUrl = null;
+  }
+
+  function closeShare(focusButton) {
+    shareCard.hidden = true;
+    shareOpen.setAttribute("aria-expanded", "false");
+    el("sim-share-preview").removeAttribute("src");
+    dropShareUrl();
+    shareImage = null;
+    if (focusButton) shareOpen.focus();
+  }
+
+  // Rebuild the preview from the current plan, so it always matches what is on screen.
+  function refreshShare() {
+    var image = lastResult ? Sim.simulatorImage(lastResult, { amounts: shareAmounts.checked }) : { ok: false, error: "" };
+    shareOpen.disabled = !image.ok;
+    setText("sim-share-hint", lastResult && !image.ok ? image.error : "");
+    if (!image.ok) {
+      if (!shareCard.hidden) closeShare(false);
+      return;
+    }
+    if (shareCard.hidden) return;
+    shareImage = image;
+    dropShareUrl();
+    shareUrl = window.DcaExport.svgUrl(image.svg);
+    el("sim-share-preview").src = shareUrl;
+    setText("sim-share-privacy", image.amounts ? AMOUNTS_TEXT : PRIVATE_TEXT);
+    setText("sim-share-note", "");
+  }
+
+  shareOpen.addEventListener("click", function () {
+    if (!shareCard.hidden) { closeShare(true); return; }
+    shareAmounts.checked = false; // every preview starts private
+    shareCard.hidden = false;
+    shareOpen.setAttribute("aria-expanded", "true");
+    refreshShare();
+    el("sim-share-title").focus();
+    if (shareCard.scrollIntoView) shareCard.scrollIntoView({ block: "nearest" });
+  });
+  shareAmounts.addEventListener("change", refreshShare);
+  el("sim-share-close").addEventListener("click", function () { closeShare(true); });
+  shareCard.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") { event.preventDefault(); closeShare(true); }
+  });
+
+  el("sim-share-png").addEventListener("click", function () {
+    if (!shareImage || !shareUrl) return;
+    var name = shareImage.fileName;
+    setText("sim-share-note", "");
+    window.DcaExport.pngFromImage(shareUrl).then(function (blob) {
+      window.DcaExport.save(blob, name);
+    }, function (error) { setText("sim-share-note", error.message); });
+  });
+  el("sim-share-svg").addEventListener("click", function () {
+    if (!shareImage) return;
+    window.DcaExport.save(new Blob([shareImage.svg], { type: "image/svg+xml;charset=utf-8" }), shareImage.fileName.replace(/\.png$/, ".svg"));
+  });
 
   form.addEventListener("input", function () { markPreset(null); render(); });
   form.addEventListener("change", function () { markPreset(null); render(); });
