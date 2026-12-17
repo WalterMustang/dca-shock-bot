@@ -38,7 +38,6 @@ environment, never in a commit, issue or PR.
 ## Find a starting point
 
 Pick one of the [open good first issues](https://github.com/WalterMustang/dca-shock-bot/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22).
-Comment on the issue before you start, so two people don't work on the same thing.
 For anything else, check the [open issues](https://github.com/WalterMustang/dca-shock-bot/issues) first.
 
 | Area | File |
@@ -50,6 +49,21 @@ For anything else, check the [open issues](https://github.com/WalterMustang/dca-
 | Coach shared by the bot and the browser demo | [src/coach/core.js](src/coach/core.js) |
 | Browser demo page | [demo/](demo/) |
 | Regression tests | [index.test.js](index.test.js) |
+
+## Claim an issue
+
+1. Check for an assignee, an accepted claim in the comments, or a linked PR.
+   If someone is already working on it, pick another open issue rather than
+   racing them with a second PR.
+2. If it's free, comment with what you'd like to tackle before you start coding.
+   Wait for a maintainer to confirm in a reply or assign the issue to you.
+3. If you stop or need to hand it back, leave a comment so someone else can pick
+   it up. Mention any partial work that might help them.
+
+You don't need to claim an issue to help without coding. Comment on the relevant
+issue with a reproducible case or a small, anonymized sample input and expected
+result. Say what you tried and what happened. Leave out bot tokens, personal
+financial details, and private screenshots.
 
 ## Open a pull request
 
