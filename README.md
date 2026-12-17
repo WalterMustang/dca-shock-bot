@@ -7,6 +7,10 @@
 DCA Shock Bot is a Telegram bot that simulates dollar-cost averaging (DCA) with market-crash scenarios, so you can see how regular contributions might hold up when markets fall.
 Try it to stress-test a plan in under a minute, compare ETF presets side by side, or ask `/coach` whether a monthly contribution will reach a savings target.
 
+### [🧭 Try DCA Coach in your browser](https://waltermustang.github.io/dca-shock-bot/) · [Good first issues](https://github.com/WalterMustang/dca-shock-bot/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
+
+No Telegram or sign-up needed: check whether a monthly contribution reaches a savings goal, right on your phone.
+
 > All returns, crashes and presets in this bot are **illustrative assumptions, not predictions**.
 
 **[Try it on Telegram](#try-it-on-telegram)** · **[Self-host it](#self-host-it)** · [DCA Coach](#dca-coach) · [Commands](#commands) · [Contributing](#contributing)
@@ -54,7 +58,7 @@ Nominal values: no inflation, fees or taxes. Currency is a display setting, not 
 
 ### Browser demo (no Telegram)
 
-`demo/` is a static, mobile-friendly page that runs this same Coach example in the browser: edit the goal, monthly amount and years, and toggle the crash scenario. It shows the projected balance, the gap to the goal and the monthly amount needed to the cent, using Coach's default assumptions. Results are illustrative. There is no backend, account, API key, analytics or saved plan.
+[Open the live demo](https://waltermustang.github.io/dca-shock-bot/). `demo/` is a static, mobile-friendly page that runs this same Coach example in the browser: edit the goal, monthly amount and years, and toggle the crash scenario. It shows the projected balance, the gap to the goal and the monthly amount needed to the cent, using Coach's default assumptions. Results are illustrative. There is no backend, account, API key, analytics or saved plan.
 
 ```sh
 npm run build:demo   # writes demo/dist/
@@ -308,7 +312,7 @@ dca-shock-bot/
 Small fixes to simulation accuracy, Telegram usability, setup and docs are welcome.
 
 - Browse the [open issues](https://github.com/WalterMustang/dca-shock-bot/issues). Those labelled [good first issue](https://github.com/WalterMustang/dca-shock-bot/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are a gentle way in.
-- Read [CONTRIBUTING.md](CONTRIBUTING.md) for the file map, starter changes and the PR checklist.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started without a Telegram token (`npm ci`, `npm run demo`, `npm test`), for the file map and for the PR checklist.
 - Branch from `main`, run `npm test`, and open a pull request. Keep `BOT_TOKEN` and other credentials out of commits, logs and PRs.
 
 ## About this project
