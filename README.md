@@ -97,6 +97,12 @@ If the baseline misses your target, Coach adds **Ways to close the gap**, both w
 
 If a way cannot work, Coach says "not reachable": a zero contribution never grows, and the bot supports at most 1,000,000 a month and 50 years. If neither works, it suggests a smaller target. When the baseline reaches your goal, these options are left out; the lower-return and crash lines still show whether the plan holds up in weaker conditions.
 
+### Change assumptions on a result
+
+After getting a Coach result in a private chat, tap **⚙️ Change assumptions** below it. Tap **Return +1%** or **Return -1%** to rerun the same plan with a different baseline annual return. Tap **Crash 1 yr earlier** or **Crash 1 yr later** to change when the crash happens without re-entering your target, monthly amount or deadline.
+
+For example, on the CHF demo result above, tap **Return +1%**, then **Crash 1 yr later** on the updated card. The header shows an 8% annual baseline and a 30% crash in year 4. The crash size and 4% lower-return scenario stay fixed. These are illustrative scenarios, not predictions.
+
 ### Good to know
 
 - **Private chats only.** In a group, Coach replies that it works in private chat only.
