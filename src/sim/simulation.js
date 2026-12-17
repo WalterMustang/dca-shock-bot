@@ -142,6 +142,9 @@ function simulateDCA(params, deps) {
 
   return {
     params: p,
+    // The 1-based period the crash was applied in (series[shockPeriod - 1] is just after
+    // it), or null. Reported for charts; the calculation above is unchanged.
+    shockPeriod,
     contributed,
     finalValue: portfolio,
     gains: portfolio - contributed,

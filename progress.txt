@@ -118,3 +118,9 @@
 - `npm run build:demo` bundles only `src/` modules into `demo/dist/`; tests check the README example (CHF 581.34 top-up) matches the Telegram reply.
 - Historical replay (#89) not included.
 - PR #90 follow-up: amount hints and unambiguous phone input (`500,50`, `1’000`) in the demo only; `1,000`/`1.000` refused as ambiguous. Demo tests compare numbers, not locale-formatted text, and pass under de-CH, fr-FR and ja-JP. Older formatMoney/coach tests still fail under non-US locales (also on main).
+
+## Browser demo: Simulator tab (2026-12-17)
+
+- Demo now has Coach (default, unchanged URL) and Simulator (`#simulator`) tabs. Simulator = browser `/dca` via `src/sim/demo.js` (bot's clampParams + simulateDCA), SVG chart, no-crash overlay that clears only shockPct/shockYear.
+- PRESETS moved to `src/config.js`. Bundle renamed `demo-core.js` (DcaCoach + DcaSimulator globals).
+- Left for later PRs: ETF comparison, historical replay, fork-editable preset files.

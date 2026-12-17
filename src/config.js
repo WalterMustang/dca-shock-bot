@@ -1,6 +1,13 @@
 // Shared constants for the bot and the browser demo. No Node or Telegram APIs here:
 // scripts/build-demo.js bundles this file for the browser.
 
+// /base, /bull and /pain in Telegram, and the Simulator presets in the browser demo.
+const PRESETS = {
+  base: { weeklyAmount: 100, years: 10, annualReturnPct: 7, annualFeePct: 0, shockPct: -30, shockYear: 3 },
+  bull: { weeklyAmount: 100, years: 10, annualReturnPct: 12, annualFeePct: 0, shockPct: null, shockYear: null },
+  pain: { weeklyAmount: 100, years: 10, annualReturnPct: 7, annualFeePct: 0, shockPct: -50, shockYear: 2 }
+};
+
 const DEFAULTS = {
   weeklyAmount: 100,
   years: 10,
@@ -58,6 +65,7 @@ const COACH_ASSUMPTION_LIMITS = {
 };
 
 module.exports = {
+  PRESETS,
   DEFAULTS,
   LIMITS,
   CURRENCIES,

@@ -14,7 +14,7 @@ Context: `PRD.md`, `APP_FLOW.md`, `IMPLEMENTATION_PLAN.md`; `lessons.md` lists k
 npm ci
 npm test       # node index.test.js; sets NODE_ENV=test so the bot never starts polling
 npm start      # needs BOT_TOKEN
-npm run build:demo  # static Coach demo in demo/dist
+npm run build:demo  # static demo (Coach + Simulator) in demo/dist
 npm run demo        # build, then serve it on http://localhost:8080
 ```
 
@@ -23,9 +23,10 @@ CI (`.github/workflows/test.yml`) runs `npm test`, `npm run build:demo`, `npm au
 ## Layout
 
 - `index.js`: constants and presets (`PRESETS`, `ETF_PRESETS`, `DEFAULTS`, `LIMITS`, `CURRENCIES`), state, rate limiting, chart URLs, commands, actions, lifecycle. It re-exports the `src/` helpers for tests.
-- `src/config.js`: shared constants (`DEFAULTS`, `LIMITS`, `CURRENCIES`, `GOAL_LIMITS`, `COACH`, `COACH_LIMITS`, `COACH_ASSUMPTION_LIMITS`). No Node or Telegram APIs.
+- `src/config.js`: shared constants (`PRESETS`, `DEFAULTS`, `LIMITS`, `CURRENCIES`, `GOAL_LIMITS`, `COACH`, `COACH_LIMITS`, `COACH_ASSUMPTION_LIMITS`). No Node or Telegram APIs.
 - `src/coach/core.js`: Coach wrapper shared by the bot and the browser demo (`planCoach`, `parseCoachField`, `simulateDCA`, `coachDemoView`). No Node or Telegram APIs.
-- `demo/` + `scripts/build-demo.js`: static browser demo of Coach; `npm run build:demo` bundles `src/coach/core.js` and the `src/` modules it requires into `demo/dist/` (gitignored). Never bundle `index.js` or `telegraf`.
+- `src/sim/demo.js`: Simulator tab of the browser demo (`simulatorDemoView`, `presetForm`): form values to `/dca` params via `clampParams` and `simulateDCA`. No Node or Telegram APIs.
+- `demo/` + `scripts/build-demo.js`: static browser demo with Coach (default) and Simulator (`#simulator`) tabs; `npm run build:demo` bundles `src/coach/core.js`, `src/sim/demo.js` and the `src/` modules they require into `demo/dist/demo-core.js` (gitignored). Charts are inline SVG. Never bundle `index.js` or `telegraf`; keep asset paths relative for `/dca-shock-bot/` on GitHub Pages.
 - `src/sim/simulation.js`: `weeklyRateFromAnnual`, `weeklyFeeFactorFromAnnual`, `clampParams`, `simulateDCA`.
 - `src/parsing/commands.js`: `parseDcaCommand`, `parseCompareCommand`, `normalizeMixAllocations`.
 - `src/ui/formatting.js`: `formatMoney`, `keyboardFor`, `buildCaption`, `buildScenarioSummary`, mix helpers.
