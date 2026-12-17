@@ -46,11 +46,24 @@ Three illustrative scenarios
 Rates and crash timing are illustrative assumptions, not predictions.
 
 Ways to close the gap (baseline 7%/yr)
-1️⃣ Contribute more: CHF 582/month (+CHF 82) reaches CHF 100,115 by the same deadline.
+1️⃣ Contribute more: CHF 581.34/month (+CHF 81.34) reaches CHF 100,001 by the same deadline.
 2️⃣ Take longer: keep CHF 500/month for 11 years 2 months (+1 year 2 months) to reach CHF 100,378.
 
 Nominal values: no inflation, fees or taxes. Currency is a display setting, not a conversion.
 ```
+
+### Browser demo (no Telegram)
+
+`demo/` is a static, mobile-friendly page that runs this same Coach example in the browser: edit the goal, monthly amount and years, and toggle the crash scenario. It shows the projected balance, the gap to the goal and the monthly amount needed to the cent, using Coach's default assumptions. Results are illustrative. There is no backend, account, API key, analytics or saved plan.
+
+```sh
+npm run build:demo   # writes demo/dist/
+npm run demo         # builds, then serves http://localhost:8080/
+```
+
+Amounts take plain digits with a dot for cents (`1000.50`). The demo also reads unambiguous phone input such as `500,50` or `1’000` and says how it read it. It refuses `1,000` or `1.000`, which could mean a thousand or one, instead of guessing. Telegram's `/coach` parser is unchanged. You can also open `demo/dist/index.html` directly. The page uses the bot's own calculation: `scripts/build-demo.js` bundles `src/coach/core.js` and the `src/` modules it needs, never `index.js` or Telegraf.
+
+![DCA Coach browser demo on a phone](docs/demo-coach-phone.png)
 
 More quick tries (the classic simulator and comparison):
 
@@ -79,7 +92,7 @@ These rates and the crash timing are illustrative assumptions, not predictions. 
 
 If the baseline misses your target, Coach adds **Ways to close the gap**, both worked out at the 7% baseline:
 
-- **Contribute more**: the smallest whole-number monthly amount that reaches the target by the same deadline (CHF 582 a month in the demo).
+- **Contribute more**: the smallest monthly amount, to the cent, that reaches the target by the same deadline (CHF 581.34 a month in the demo).
 - **Take longer**: how long the same monthly amount needs to reach the target (11 years 2 months in the demo).
 
 If a way cannot work, Coach says "not reachable": a zero contribution never grows, and the bot supports at most 1,000,000 a month and 50 years. If neither works, it suggests a smaller target. When the baseline reaches your goal, these options are left out; the lower-return and crash lines still show whether the plan holds up in weaker conditions.

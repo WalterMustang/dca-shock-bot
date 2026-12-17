@@ -2,7 +2,8 @@ function formatMoney(x, currencyCode, deps) {
   const { CURRENCIES } = deps;
   const n = Number(x);
   if (!Number.isFinite(n)) return "0";
-  const formatted = n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  // deps.locale pins the digit grouping (the browser demo uses "en-US"); the bot uses the default.
+  const formatted = n.toLocaleString(deps.locale, { maximumFractionDigits: 0 });
   const known = typeof currencyCode === "string" && Object.prototype.hasOwnProperty.call(CURRENCIES, currencyCode);
   const currency = known ? CURRENCIES[currencyCode] : CURRENCIES.usd;
   return `${currency.symbol}${formatted}`;
@@ -206,7 +207,7 @@ function formatMoneyCents(x, currencyCode, deps) {
   const { CURRENCIES } = deps;
   const n = Number(x);
   if (!Number.isFinite(n)) return "0.00";
-  const formatted = n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const formatted = n.toLocaleString(deps.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const known = typeof currencyCode === "string" && Object.prototype.hasOwnProperty.call(CURRENCIES, currencyCode);
   const currency = known ? CURRENCIES[currencyCode] : CURRENCIES.usd;
   return `${currency.symbol}${formatted}`;
@@ -269,6 +270,25 @@ function buildCoachPrompt(step, draft, curr, error, deps) {
 }
 
 /**
+ * True when a Coach result shows cents. Whole units hide small differences
+ * ("$12.57" vs a "$13" goal), so cents are shown for a fractional target or
+ * contribution, or when a scenario lands within COACH_CENTS_GAP of the target.
+ * A target with cents ("12.49") keeps them everywhere, so every scenario and
+ * both options are measured against the same displayed goal.
+ * @param {object} plan Result of planCoach
+ */
+function coachCentsMode(plan) {
+  const COACH_CENTS_GAP = 100;
+  const { target, monthly } = plan.input;
+  const scenarios = [plan.baseline, plan.lowerReturn, ...(plan.crash.status === "ok" ? [plan.crash] : [])];
+  return !Number.isInteger(target) || !Number.isInteger(monthly) ||
+    scenarios.some((o) => {
+      const gap = Math.abs(o.finalValue - target);
+      return gap > 0 && gap < COACH_CENTS_GAP;
+    });
+}
+
+/**
  * DCA Coach result message: three illustrative scenarios and, if the baseline
  * falls short, two ways to close the gap.
  * @param {object} plan Result of planCoach
@@ -280,18 +300,7 @@ function buildCoachMessage(plan, curr, deps) {
   const { target, monthly, months } = plan.input;
   const a = plan.assumptions;
 
-  // Whole units hide small differences ("$12.57" vs a "$13" goal). Show cents
-  // for a fractional target or contribution, or when a scenario lands within
-  // COACH_CENTS_GAP of the target.
-  const COACH_CENTS_GAP = 100;
-  const scenarios = [plan.baseline, plan.lowerReturn, ...(plan.crash.status === "ok" ? [plan.crash] : [])];
-  // A target with cents ("12.49") keeps them everywhere, so every scenario and
-  // both options are measured against the same displayed goal.
-  const centsMode = !Number.isInteger(target) || !Number.isInteger(monthly) ||
-    scenarios.some((o) => {
-      const gap = Math.abs(o.finalValue - target);
-      return gap > 0 && gap < COACH_CENTS_GAP;
-    });
+  const centsMode = coachCentsMode(plan);
   const money = (x) => escHtml(centsMode ? formatMoneyCents(x, curr, { CURRENCIES }) : formatMoney(x, curr));
   // The suggested top-up is found to the cent, so it keeps its cents even when
   // the rest of the message shows whole units.
@@ -367,6 +376,7 @@ module.exports = {
   formatMoney,
   formatMoneyCents,
   formatCoachDuration,
+  coachCentsMode,
   buildCoachCurrencyNotice,
   buildCoachPrompt,
   buildCoachMessage,

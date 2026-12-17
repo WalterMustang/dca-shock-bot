@@ -21,6 +21,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Build the browser demo
+        run: npm run build:demo
       - name: Audit production dependencies
         if: runner.os == 'Linux'
         run: npm audit --audit-level=high

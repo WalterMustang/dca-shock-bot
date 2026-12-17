@@ -14,13 +14,18 @@ Context: `PRD.md`, `APP_FLOW.md`, `IMPLEMENTATION_PLAN.md`; `lessons.md` lists k
 npm ci
 npm test       # node index.test.js; sets NODE_ENV=test so the bot never starts polling
 npm start      # needs BOT_TOKEN
+npm run build:demo  # static Coach demo in demo/dist
+npm run demo        # build, then serve it on http://localhost:8080
 ```
 
-CI (`.github/workflows/test.yml`) runs `npm test`, `npm audit --audit-level=high` and a Docker build. Run `npm test` before every commit.
+CI (`.github/workflows/test.yml`) runs `npm test`, `npm run build:demo`, `npm audit --audit-level=high` and a Docker build. Run `npm test` before every commit.
 
 ## Layout
 
 - `index.js`: constants and presets (`PRESETS`, `ETF_PRESETS`, `DEFAULTS`, `LIMITS`, `CURRENCIES`), state, rate limiting, chart URLs, commands, actions, lifecycle. It re-exports the `src/` helpers for tests.
+- `src/config.js`: shared constants (`DEFAULTS`, `LIMITS`, `CURRENCIES`, `GOAL_LIMITS`, `COACH`, `COACH_LIMITS`, `COACH_ASSUMPTION_LIMITS`). No Node or Telegram APIs.
+- `src/coach/core.js`: Coach wrapper shared by the bot and the browser demo (`planCoach`, `parseCoachField`, `simulateDCA`, `coachDemoView`). No Node or Telegram APIs.
+- `demo/` + `scripts/build-demo.js`: static browser demo of Coach; `npm run build:demo` bundles `src/coach/core.js` and the `src/` modules it requires into `demo/dist/` (gitignored). Never bundle `index.js` or `telegraf`.
 - `src/sim/simulation.js`: `weeklyRateFromAnnual`, `weeklyFeeFactorFromAnnual`, `clampParams`, `simulateDCA`.
 - `src/parsing/commands.js`: `parseDcaCommand`, `parseCompareCommand`, `normalizeMixAllocations`.
 - `src/ui/formatting.js`: `formatMoney`, `keyboardFor`, `buildCaption`, `buildScenarioSummary`, mix helpers.

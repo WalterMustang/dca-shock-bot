@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>DCA Coach demo</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="page">
+    <header class="intro">
+      <p class="eyebrow">Browser demo · no Telegram needed</p>
+      <h1>🧭 DCA Coach</h1>
+      <p>Will a monthly contribution reach your savings goal? The same calculation as <code>/coach</code> in the Telegram bot, running entirely in your browser.</p>
+    </header>
+
+    <form id="coach-form" class="card form" novalidate>
+      <div class="field">
+        <label for="target">Savings goal <span class="unit">CHF</span></label>
+        <input id="target" name="target" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="100000" aria-describedby="target-hint target-note target-error">
+        <p class="hint" id="target-hint">Digits only, with a dot for cents: <span class="example">1000.50</span></p>
+        <p class="note" id="target-note" aria-live="polite"></p>
+        <p class="error" id="target-error" aria-live="polite"></p>
+      </div>
+      <div class="field">
+        <label for="monthly">Monthly contribution <span class="unit">CHF</span></label>
+        <input id="monthly" name="monthly" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="500" aria-describedby="monthly-hint monthly-note monthly-error">
+        <p class="hint" id="monthly-hint">Digits only, with a dot for cents: <span class="example">1000.50</span></p>
+        <p class="note" id="monthly-note" aria-live="polite"></p>
+        <p class="error" id="monthly-error" aria-live="polite"></p>
+      </div>
+      <div class="field">
+        <label for="deadline">Years to reach it</label>
+        <input id="deadline" name="deadline" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="10" aria-describedby="deadline-error">
+        <p class="error" id="deadline-error" aria-live="polite"></p>
+      </div>
+      <label class="toggle" for="crash">
+        <input id="crash" name="crash" type="checkbox" role="switch" checked>
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span>Show crash scenario <span class="muted">(−30% at year 3)</span></span>
+      </label>
+    </form>
+
+    <section id="results" class="results" aria-live="polite" aria-labelledby="results-heading">
+      <h2 class="section-label" id="results-heading">Illustrative results <span class="muted">· not a prediction</span></h2>
+      <article class="card result" id="baseline-card">
+        <p class="result-label">Projected balance <span class="tag" id="baseline-tag"></span></p>
+        <p class="big" id="baseline-balance"></p>
+        <p class="gap" id="baseline-gap"></p>
+        <p class="muted" id="contributed"></p>
+      </article>
+
+      <article class="card result" id="topup-card">
+        <p class="result-label">Monthly amount needed</p>
+        <p class="big" id="topup-amount"></p>
+        <p id="topup-detail"></p>
+      </article>
+
+      <article class="card result" id="crash-card" hidden>
+        <p class="result-label">With a crash <span class="tag" id="crash-tag"></span></p>
+        <p class="big" id="crash-balance"></p>
+        <p class="gap" id="crash-gap"></p>
+      </article>
+
+      <p class="card invalid" id="invalid" hidden>Fix the highlighted value to see results.</p>
+    </section>
+
+    <footer class="notes">
+      <p><strong>Illustrative results, not predictions or financial advice.</strong> Coach's default assumptions: 7%/yr baseline return and a one-time −30% crash at year 3. Nominal values: no inflation, fees or taxes. CHF is a display label; nothing is converted.</p>
+      <p>Nothing you type is saved or sent anywhere. There is no account, tracking or server: refresh the page and it starts over.</p>
+      <p>Want the full Coach, with the lower-return scenario and a longer-timeline option? Send <code>/coach</code> to <a href="https://t.me/DcaShockBot" rel="noopener noreferrer">@DcaShockBot</a> on Telegram.</p>
+    </footer>
+  </main>
+  <script src="coach-core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
