@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>DCA Shock Bot demo: Coach and Simulator</title>
+  <title>DCA Shock Bot demo: Coach, Simulator and Replay</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -16,6 +16,7 @@
       <div class="tabs" role="tablist" aria-label="Demo tools">
         <button type="button" class="tab" role="tab" id="tab-coach" aria-controls="panel-coach" aria-selected="true" data-hash="coach">🧭 Coach</button>
         <button type="button" class="tab" role="tab" id="tab-simulator" aria-controls="panel-simulator" aria-selected="false" tabindex="-1" data-hash="simulator">📈 Simulator</button>
+        <button type="button" class="tab" role="tab" id="tab-replay" aria-controls="panel-replay" aria-selected="false" tabindex="-1" data-hash="replay">🕰️ Replay</button>
       </div>
     </header>
 
@@ -209,13 +210,70 @@
       </div>
     </section>
 
+    <section class="panel" id="panel-replay" role="tabpanel" aria-labelledby="tab-replay" hidden>
+      <div class="intro">
+        <h2 class="panel-title">🕰️ Historical replay</h2>
+        <p>What a fixed weekly buy actually did over a real stretch of past prices. One reproducible example for now.</p>
+      </div>
+
+      <div id="replay-output">
+        <article class="card replay-card">
+          <h3 class="replay-title" id="replay-title"></h3>
+          <p class="muted" id="replay-subtitle"></p>
+          <img class="replay-chart" id="replay-chart" width="1200" height="675" alt="">
+          <div class="downloads">
+            <button type="button" class="button" id="replay-png">Download chart (PNG)</button>
+            <a class="button secondary" id="replay-svg" download>SVG</a>
+          </div>
+          <p class="note" id="replay-download-note" aria-live="polite"></p>
+        </article>
+
+        <h3 class="section-label">Historical result <span class="muted">· not a prediction</span></h3>
+        <div class="stat-grid">
+          <article class="card result">
+            <p class="result-label">Money put in</p>
+            <p class="big" id="replay-contributed"></p>
+            <p class="muted" id="replay-contributed-detail"></p>
+          </article>
+          <article class="card result">
+            <p class="result-label" id="replay-value-label">Value</p>
+            <p class="big" id="replay-value"></p>
+            <p class="gap" id="replay-gain"></p>
+          </article>
+          <article class="card result">
+            <p class="result-label" id="replay-units-label">Bought</p>
+            <p class="big" id="replay-units"></p>
+            <p class="muted" id="replay-average"></p>
+          </article>
+          <article class="card result">
+            <p class="result-label">Largest price drop in the window</p>
+            <p class="big" id="replay-drawdown"></p>
+            <p class="muted" id="replay-drawdown-detail"></p>
+          </article>
+        </div>
+
+        <details class="card exact" open>
+          <summary>Exact inputs and data source</summary>
+          <dl class="facts" id="replay-facts"></dl>
+        </details>
+      </div>
+      <p class="card invalid" id="replay-error" hidden></p>
+
+      <div class="notes">
+        <p><strong>Historical results, not predictions or financial advice.</strong> Past prices do not tell you future ones. Price only: no fees, spreads, taxes or currency conversion. Each buy uses that day's reference price; real purchases happen at other prices.</p>
+        <p id="replay-license-note">The price data is not MIT licensed: it is Coin Metrics Community Data, licensed CC BY-NC 4.0 (non-commercial use, with attribution).</p>
+      </div>
+    </section>
+
     <footer class="notes site-footer">
       <p>Nothing you type is saved or sent anywhere. There is no account, tracking or server, and the charts are drawn in your browser: refresh the page and it starts over.</p>
     </footer>
   </main>
   <script src="demo-core.js"></script>
+  <script src="replay-data.js"></script>
   <script src="tabs.js"></script>
   <script src="app.js"></script>
   <script src="simulator.js"></script>
+  <script src="replay.js"></script>
 </body>
 </html>

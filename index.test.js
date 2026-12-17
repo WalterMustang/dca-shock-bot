@@ -1894,7 +1894,7 @@ test("Demo bundle runs without Node or Telegram and holds only src/ modules", ()
   const bundle = buildCoachBundle();
   assert(!/telegraf|index\.js|process\.env/.test(bundle), "bundle must not include the bot");
   const ids = [...bundle.matchAll(/^ {2}"([^"]+)": \[/gm)].map((m) => m[1]).sort();
-  assert.deepStrictEqual(ids, ["src/coach/core.js", "src/config.js", "src/parsing/commands.js", "src/sim/demo.js", "src/sim/simulation.js", "src/ui/formatting.js"]);
+  assert.deepStrictEqual(ids, ["src/coach/core.js", "src/config.js", "src/parsing/commands.js", "src/replay/chart.js", "src/replay/demo.js", "src/replay/replay.js", "src/sim/demo.js", "src/sim/simulation.js", "src/ui/formatting.js"]);
   const coach = loadDemoCoach();
   assert.strictEqual(typeof coach.coachDemoView, "function");
   assert.deepStrictEqual(JSON.parse(JSON.stringify(coach.COACH)), COACH, "same default assumptions as the bot");
@@ -2287,13 +2287,153 @@ test("Demo page: Coach is still the default tab, and every asset path is relativ
   assert(/id="panel-simulator"[^>]*hidden/.test(html), "Simulator hidden until chosen");
   assert(!/id="panel-coach"[^>]*hidden/.test(html));
   const assets = [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith("https://t.me/"));
-  assert.deepStrictEqual(assets, ["styles.css", "demo-core.js", "tabs.js", "app.js", "simulator.js"]);
-  for (const name of assets) assert(demoFs.existsSync(`./demo/${name}`) || name === "demo-core.js", name);
+  assert.deepStrictEqual(assets, ["styles.css", "demo-core.js", "replay-data.js", "tabs.js", "app.js", "simulator.js", "replay.js"]);
+  for (const name of assets) assert(demoFs.existsSync(`./demo/${name}`) || ["demo-core.js", "replay-data.js"].includes(name), name);
   // The built page has exactly those files.
   const { buildDemo } = require("./scripts/build-demo");
   const out = buildDemo(require("path").join(require("os").tmpdir(), `dca-demo-test-${process.pid}`));
-  assert.deepStrictEqual(demoFs.readdirSync(out).sort(), ["app.js", "demo-core.js", "index.html", "simulator.js", "styles.css", "tabs.js"]);
+  assert.deepStrictEqual(demoFs.readdirSync(out).sort(), ["app.js", "demo-core.js", "index.html", "replay-btc-usd-100-weekly-5y.svg", "replay-data.js", "replay.js", "simulator.js", "styles.css", "tabs.js"]);
   demoFs.rmSync(out, { recursive: true, force: true });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Historical replay (src/replay/, data/replay/, demo #replay tab)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const { checkWeeklySeries, replayWeekly } = require("./src/replay/replay");
+const { importCoinMetrics, formatDataset, addDays: replayAddDays } = require("./scripts/import-coinmetrics");
+const { loadReplayData, buildReplayDataScript, buildReplayCharts } = require("./scripts/build-demo");
+
+function weeklyFixture(from, prices) {
+  return { prices: prices.map((p, i) => [replayAddDays(from, 7 * i), p]) };
+}
+
+test("Replay: one buy per week, each at that week's price, inclusive of both ends", () => {
+  const ds = weeklyFixture("2024-01-01", [100, 50, 200, 100]);
+  const r = replayWeekly(ds, { amount: 100, from: "2024-01-08", to: "2024-01-22" });
+  assert(r.ok, r.error);
+  assert.strictEqual(r.buys, 3);
+  assert.strictEqual(r.contributed, 300);
+  assert.strictEqual(r.units, 2 + 0.5 + 1);
+  assert.strictEqual(r.endPrice, 100);
+  assert.strictEqual(r.endingValue, 350);
+  assert.strictEqual(r.gain, 50);
+  assertClose(r.gainPct, 50 / 3, 1e-9);
+  assertClose(r.averageCost, 300 / 3.5, 1e-9);
+  assert.deepStrictEqual(r.weeks.map((w) => w.date), ["2024-01-08", "2024-01-15", "2024-01-22"]);
+  assert.deepStrictEqual(r.weeks.map((w) => w.contributed), [100, 200, 300]);
+  assert.deepStrictEqual(r.priceDrawdown, { pct: -50, peakDate: "2024-01-15", troughDate: "2024-01-22" });
+});
+
+test("Replay: refuses gaps, unsorted or duplicate weeks, bad prices and dates outside the data", () => {
+  const ok = weeklyFixture("2024-01-01", [1, 2, 3]).prices;
+  assert(checkWeeklySeries(ok).ok);
+  const gap = [ok[0], ok[2]];
+  assert(/Missing week after 2024-01-01.*Gaps are not filled in/.test(checkWeeklySeries(gap).error));
+  assert(!checkWeeklySeries([ok[1], ok[0]]).ok, "unsorted");
+  assert(!checkWeeklySeries([ok[0], ok[0]]).ok, "duplicate");
+  assert(!checkWeeklySeries([["2024-01-01", 0]]).ok, "zero price");
+  assert(!checkWeeklySeries([["2024-02-30", 1]]).ok, "impossible date");
+  assert(!checkWeeklySeries([]).ok);
+  assert(!replayWeekly({ prices: gap }, { amount: 1, from: "2024-01-01", to: "2024-01-15" }).ok);
+  const ds = { prices: ok };
+  assert(/start date 2023-12-25/.test(replayWeekly(ds, { amount: 1, from: "2023-12-25", to: "2024-01-15" }).error));
+  assert(/end date 2024-01-22/.test(replayWeekly(ds, { amount: 1, from: "2024-01-01", to: "2024-01-22" }).error));
+  assert(!replayWeekly(ds, { amount: 0, from: "2024-01-01", to: "2024-01-15" }).ok);
+  assert(!replayWeekly(ds, { amount: NaN, from: "2024-01-01", to: "2024-01-15" }).ok);
+  assert(!replayWeekly(ds, { amount: 1, from: "2024-01-15", to: "2024-01-01" }).ok);
+});
+
+test("Replay importer: keeps every 7th day's price unchanged and never fills a gap", () => {
+  const sha = "f1a36afb962731c387bb03982758ab0103063da5";
+  const csv = "time,AdrActCnt,PriceUSD\n2024-01-01,5,100.5\n2024-01-02,5,101\n2024-01-08,5,90.25\n2024-01-15,5,120\n";
+  const ds = importCoinMetrics(csv, { asset: "btc", commit: sha, from: "2024-01-01", to: "2024-01-15" });
+  assert.deepStrictEqual(ds.prices, [["2024-01-01", 100.5], ["2024-01-08", 90.25], ["2024-01-15", 120]]);
+  assert.strictEqual(ds.source.commit, sha);
+  assert.strictEqual(ds.license.name, "CC BY-NC 4.0");
+  assert.deepStrictEqual(JSON.parse(formatDataset(ds)), ds, "formatted JSON round-trips");
+  const holed = csv.replace("2024-01-08,5,90.25", "2024-01-08,5,");
+  assert.throws(() => importCoinMetrics(holed, { asset: "btc", commit: sha, from: "2024-01-01", to: "2024-01-15" }), /2024-01-08; nothing is filled in/);
+  assert.throws(() => importCoinMetrics(csv, { asset: "btc", commit: "f1a36af", from: "2024-01-01", to: "2024-01-15" }), /40-character/);
+  assert.throws(() => importCoinMetrics(csv, { asset: "btc", commit: sha, from: "2024-01-01", to: "2024-01-10" }), /whole number of weeks/);
+  assert.throws(() => importCoinMetrics(csv, { asset: "__proto__", commit: sha, from: "2024-01-01", to: "2024-01-15" }), /Unknown asset/);
+});
+
+test("Replay data: BTC/USD is 261 consecutive Mondays with source, commit and license", () => {
+  const data = loadReplayData();
+  const ds = data.datasets["btc-usd"];
+  assert(ds, "btc-usd dataset");
+  assert(checkWeeklySeries(ds.prices).ok);
+  assert.strictEqual(ds.prices.length, 261);
+  assert.strictEqual(ds.prices[0][0], "2021-01-04");
+  assert.strictEqual(ds.prices[260][0], "2025-12-29");
+  for (const [date] of ds.prices) assert.strictEqual(new Date(`${date}T00:00:00Z`).getUTCDay(), 1, `${date} is a Monday`);
+  assert.strictEqual(ds.priceType, "price-only");
+  assert.strictEqual(ds.source.url, "https://github.com/coinmetrics/data");
+  assert.strictEqual(ds.source.file, "csv/btc.csv");
+  assert.strictEqual(ds.source.column, "PriceUSD");
+  assert(/^[0-9a-f]{40}$/.test(ds.source.commit));
+  assert.strictEqual(ds.license.name, "CC BY-NC 4.0");
+  assert.strictEqual(ds.license.attribution, "Coin Metrics, Inc.");
+  // The committed file is exactly what the importer writes.
+  assert.strictEqual(demoFs.readFileSync("./data/replay/btc-usd.json", "utf8"), formatDataset(ds));
+  // Every example points at a dataset and at dates it holds.
+  for (const ex of data.examples) {
+    assert(Object.prototype.hasOwnProperty.call(data.datasets, ex.dataset), ex.id);
+    assert(replayWeekly(data.datasets[ex.dataset], ex).ok, ex.id);
+  }
+  // The data script the page loads carries the license note and the same data.
+  const script = buildReplayDataScript(data);
+  assert(/Not MIT licensed/.test(script.slice(0, 300)), "license header on the data script");
+  const sandbox = { window: {} };
+  demoVm.runInNewContext(script, sandbox);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sandbox.window.DcaReplayData)), data);
+});
+
+test("Replay example: BTC/USD, $100 every Monday for five years, pinned result", () => {
+  const sandbox = {};
+  demoVm.runInNewContext(buildCoachBundle(), sandbox, { filename: "demo-core.js" });
+  const r = sandbox.DcaReplay.replayExampleView(loadReplayData(), "btc-usd-100-weekly-5y");
+  assert(r.ok, r.error);
+  assert.strictEqual(r.result.buys, 261);
+  assert.strictEqual(r.result.contributed, 26100);
+  assertClose(r.result.units, 0.6478181531357123, 1e-12);
+  assertClose(r.result.endingValue, 56446.67, 0.01);
+  assertClose(r.result.averageCost, 40289.08, 0.01);
+  assert.strictEqual(r.result.priceDrawdown.peakDate, "2021-11-08");
+  assert.strictEqual(r.result.priceDrawdown.troughDate, "2022-11-21");
+  const v = r.view;
+  assert.strictEqual(v.subtitle, "$100 every Monday · 4 Jan 2021 – 29 Dec 2025 · 261 weekly buys");
+  assert.strictEqual(v.contributed, "$26,100");
+  assert.strictEqual(v.endingValue, "$56,447");
+  assert.strictEqual(v.gainPct, "+116.3%");
+  assert.strictEqual(v.url, "https://waltermustang.github.io/dca-shock-bot/#replay");
+  assert(!sandbox.DcaReplay.replayExampleView(loadReplayData(), "nope").ok);
+  assert(!sandbox.DcaReplay.replayExampleView(loadReplayData(), "__proto__").ok);
+});
+
+test("Replay chart: the download states dates, amount, source, license, result and demo URL", () => {
+  const charts = buildReplayCharts(loadReplayData());
+  assert.strictEqual(charts.length, 1);
+  const { file, svg } = charts[0];
+  assert.strictEqual(file, "replay-btc-usd-100-weekly-5y.svg");
+  assert.strictEqual(buildReplayCharts(loadReplayData())[0].svg, svg, "deterministic");
+  for (const text of ["4 Jan 2021", "29 Dec 2025", "$100 every Monday", "261 weekly buys", "Coin Metrics", "PriceUSD",
+    "CC BY-NC 4.0", "f1a36af", "$26,100", "$56,447", "+$30,347", "+116.3%", "0.6478 BTC", "Historical, not a prediction",
+    "waltermustang.github.io/dca-shock-bot/#replay"]) {
+    assert(svg.includes(text), `chart shows ${text}`);
+  }
+  assert(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/.test(svg));
+  assert(!/<script|href=|xlink|<image|url\(|@import/i.test(svg), "no scripts or outside references");
+});
+
+test("Demo page: Replay has its own #replay tab and panel, hidden until chosen", () => {
+  const html = demoFs.readFileSync("./demo/index.html", "utf8");
+  assert(/id="tab-replay"[^>]*aria-controls="panel-replay"[^>]*aria-selected="false"[^>]*data-hash="replay"/.test(html));
+  assert(/id="panel-replay"[^>]*hidden/.test(html));
+  assert(/CC BY-NC 4\.0/.test(html), "license stated on the page");
+  const replayPanel = html.slice(html.indexOf('id="panel-replay"'), html.indexOf("site-footer"));
+  assert(/Historical result/.test(replayPanel) && !/Illustrative/.test(replayPanel), "Replay is labelled historical, not illustrative");
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

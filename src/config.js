@@ -64,7 +64,11 @@ const COACH_ASSUMPTION_LIMITS = {
   crashYear: { min: 1, max: LIMITS.years.max }
 };
 
+// The public demo (GitHub Pages). Printed on downloadable charts.
+const DEMO_URL = "https://waltermustang.github.io/dca-shock-bot/";
+
 module.exports = {
+  DEMO_URL,
   PRESETS,
   DEFAULTS,
   LIMITS,
