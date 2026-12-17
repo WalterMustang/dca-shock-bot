@@ -130,3 +130,8 @@
 - New `#replay` tab: BTC/USD, $100 every Monday, 2021-01-04 to 2025-12-29 (261 buys): $26,100 in, $56,447 at the end. Chart downloads as SVG (built file) or PNG (canvas in the browser).
 - Data: Coin Metrics Community Data `csv/btc.csv` PriceUSD at commit f1a36af, CC BY-NC 4.0 (user chose this source). `data/replay/` is not MIT; attribution on page, chart and data README.
 - Replay logic (`src/replay/`) is separate from datasets (`data/replay/`, via `scripts/import-coinmetrics.js`). Gold, ETFs and comparisons left for later PRs.
+
+## Coach presets from #97 merged onto main (2026-12-17)
+
+- Merged atom2558's PR #97 head (custom Coach presets, closes #93) into current main with their commits kept; conflicts were with the Replay tab (#99) in build-demo.js, the demo asset test and the README.
+- Presets stay on Coach only; Simulator keeps Base/Bull/Pain; Replay data and downloads unchanged. `npm run build:demo` now prints only the error (exit 1) for invalid presets or replay data.
