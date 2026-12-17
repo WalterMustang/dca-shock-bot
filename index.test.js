@@ -54,6 +54,7 @@ const {
   parseCoachAssumptionCallback,
   buildCoachAssumptionsCard,
   COACH_ASSUMPTION_LIMITS,
+  mixRunParams,
   SIM_CALLBACK_PATTERN,
   normalizeMixAllocations,
   resolveBotToken,
@@ -917,6 +918,30 @@ test("Portfolio Mix labels the contribution per month in monthly mode, also afte
   userState.delete(userId);
 });
 
+test("Full simulation on an older mix card charts that card's mix, not the latest one", () => {
+  const userId = 987654331;
+  const ctx = { reply: () => {} };
+  const allocations = (mixShort) => normalizeMixAllocations(parseMixShortAllocations(mixShort));
+
+  userState.set(userId, clampParams({ weeklyAmount: 100, years: 10, annualReturnPct: 7, frequency: "weekly" }));
+  renderMixSummary(ctx, userId, allocations("60voo-40bnd"));
+  const first = { ...userState.get(userId) };
+  renderMixSummary(ctx, userId, allocations("80voo-20bnd"));
+  const second = { ...userState.get(userId) };
+  assert.notStrictEqual(first.annualReturnPct, second.annualReturnPct);
+
+  // The latest state holds the 80/20 blend; each card's button still charts its own mix.
+  const fromFirstCard = mixRunParams("60voo-40bnd", userState.get(userId));
+  const fromSecondCard = mixRunParams("80voo-20bnd", userState.get(userId));
+  for (const key of ["annualReturnPct", "annualFeePct", "shockPct", "_mixName"]) {
+    assert.deepStrictEqual(fromFirstCard[key], first[key], `first card ${key}`);
+    assert.deepStrictEqual(fromSecondCard[key], second[key], `second card ${key}`);
+  }
+  assert.strictEqual(fromFirstCard.weeklyAmount, 100);
+  assert.strictEqual(mixRunParams("not-a-mix", userState.get(userId)), null);
+  userState.delete(userId);
+});
+
 test("mix controls keyboard splits adjustment controls into mobile-friendly rows", () => {
   const kb = buildMixControlsKeyboard("60voo-40bnd");
   const rows = inlineRows(kb);
@@ -1074,6 +1099,21 @@ test("computeGoal reaches the target in both simulation frequencies", () => {
       assertClose(result.finalValue, target, 0.00001);
     }
   }
+});
+
+test("goal presets follow the display currency without changing callback amounts", () => {
+  const ctx = { reply: (text, options) => ({ text, ...options }) };
+  const userId = 88003;
+  for (const [currency, symbol] of [["usd", "$"], ["eur", "€"], ["chf", "CHF "]]) {
+    userState.set(userId, { currency });
+    const card = sendGoal(ctx, userId, 1000000, 20, 10);
+    const presets = inlineRows(card).flat().filter((button) => button.callback_data.startsWith("goal:"));
+    assert.deepStrictEqual(presets.map(({ text, callback_data }) => [text, callback_data]), [
+      [`🎯 ${symbol}500k goal`, "goal:500000"],
+      [`🎯 ${symbol}1M goal`, "goal:1000000"]
+    ]);
+  }
+  userState.delete(userId);
 });
 
 test("the goal card simulates the displayed whole weekly contribution", () => {
@@ -1396,9 +1436,9 @@ test("coach: shortfall offers the smallest extra contribution and the shortest e
   const { morePerMonth, longer } = plan.options;
   assert.strictEqual(morePerMonth.status, "ok");
   assert(morePerMonth.monthly > 300);
-  assert.strictEqual(morePerMonth.extra, morePerMonth.monthly - 300);
+  assert.strictEqual(morePerMonth.extra, Math.round((morePerMonth.monthly - 300) * 100) / 100);
   assert(coachSim(morePerMonth.monthly, 120, COACH.baselineReturnPct).finalValue >= 60000);
-  assert(coachSim(morePerMonth.monthly - 1, 120, COACH.baselineReturnPct).finalValue < 60000);
+  assert(coachSim(morePerMonth.monthly - 0.01, 120, COACH.baselineReturnPct).finalValue < 60000);
 
   assert.strictEqual(longer.status, "ok");
   assert(longer.months > 120);
@@ -1410,6 +1450,21 @@ test("coach: shortfall offers the smallest extra contribution and the shortest e
   assert(msg.includes("Ways to close the gap"));
   assert(msg.includes("Contribute more"));
   assert(msg.includes("Take longer"));
+});
+
+test("coach: suggested top-up is the smallest cent amount that reaches the target", () => {
+  const plan = planCoach({ target: 100, monthly: 8, months: 12 });
+  const { morePerMonth } = plan.options;
+  assert.strictEqual(morePerMonth.status, "ok");
+  assert(coachSim(morePerMonth.monthly, 12, COACH.baselineReturnPct).finalValue >= 100);
+  assert(coachSim(Math.round(morePerMonth.monthly * 100 - 1) / 100, 12, COACH.baselineReturnPct).finalValue < 100);
+  assert(!Number.isInteger(morePerMonth.monthly));
+  assert.strictEqual(morePerMonth.extra, Math.round((morePerMonth.monthly - 8) * 100) / 100);
+
+  const msg = coachText(buildCoachMessage(plan, "usd", coachMsgDeps));
+  const shown = morePerMonth.monthly.toFixed(2);
+  assert(msg.includes(`$${shown}/month`), msg);
+  assert(msg.includes(`(+$${morePerMonth.extra.toFixed(2)})`), msg);
 });
 
 test("coach: zero contribution cannot be extended but can still be solved by contributing", () => {
@@ -1559,8 +1614,10 @@ test("coach: cents appear for fractional contributions and small gaps only", () 
   const nearText = coachText(buildCoachMessage(nearMiss, "usd", coachMsgDeps));
   assert(/short/.test(nearText) && /\$\d{2},\d{3}\.\d{2}/.test(nearText), nearText);
 
+  // Whole-unit input stays in whole units, except the suggested top-up, which is found to the cent.
   const whole = coachText(buildCoachMessage(planCoach({ target: 60000, monthly: 300, months: 120 }), "usd", coachMsgDeps));
-  assert(!/\.\d{2}\b/.test(whole.replace(/\d+\.\d+%/g, "")), whole);
+  const wholeRest = whole.split("\n").filter((l) => !l.includes("Contribute more")).join("\n");
+  assert(!/\.\d{2}\b/.test(wholeRest.replace(/\d+\.\d+%/g, "")), whole);
 
   const eur = coachText(buildCoachMessage(planCoach({ target: 13, monthly: 1.01, months: 12 }), "eur", coachMsgDeps));
   assert(eur.includes("€12.57") && !eur.includes("$"), eur);

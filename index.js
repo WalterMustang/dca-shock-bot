@@ -618,6 +618,40 @@ function buildMixControlsKeyboard(mixShort, options = {}) {
 }
 
 /**
+ * The user's state with a mix's blended return, fee and crash applied: what a mix card shows
+ * and what its Full simulation button charts.
+ *
+ * @param {object} mixState - From buildMixSimulationState
+ * @param {object} cur - The user's current state (amount, years, cadence, currency)
+ * @returns {object} State to save and simulate
+ */
+function mixStateParams(mixState, cur) {
+  return {
+    ...cur,
+    annualReturnPct: mixState.blendedReturn,
+    annualFeePct: mixState.blendedFee,
+    shockPct: mixState.blendedShock,
+    shockYear: Math.min(cur.years || 10, 3),
+    _mixName: mixState.mixName,
+    lastSource: "mix"
+  };
+}
+
+/**
+ * What a card's Full simulation button charts: the mix its callback carries, with the user's
+ * current amount, years and cadence. Not whichever mix ran last, so an older card charts its
+ * own allocation (#64).
+ *
+ * @param {string} mixShort - The mix from the callback data, e.g. "60voo-40bnd"
+ * @param {object} cur - The user's current state
+ * @returns {object|null} State to save and simulate, or null for an invalid mix
+ */
+function mixRunParams(mixShort, cur) {
+  const mixState = buildMixSimulationState(normalizeMixAllocations(parseMixShortAllocations(mixShort)), cur);
+  return mixState ? mixStateParams(mixState, cur) : null;
+}
+
+/**
  * Render a portfolio mix summary from the latest user state and persist blended params.
  *
  * @param {object} ctx - Telegraf context
@@ -631,16 +665,7 @@ async function renderMixSummary(ctx, userId, allocations, options = {}) {
   const mixState = buildMixSimulationState(normalizeMixAllocations(allocations), cur);
   if (!mixState) return null;
 
-  const nextState = {
-    ...cur,
-    annualReturnPct: mixState.blendedReturn,
-    annualFeePct: mixState.blendedFee,
-    shockPct: mixState.blendedShock,
-    shockYear: Math.min(cur.years || 10, 3),
-    _mixName: mixState.mixName,
-    lastSource: "mix"
-  };
-  userState.set(userId, nextState);
+  userState.set(userId, mixStateParams(mixState, cur));
 
   const msg = formatMixMessage(mixState, mixState.sim.params);
   const kb = buildMixControlsKeyboard(mixState.mixShort, {
@@ -1011,24 +1036,26 @@ bot.action("showhelp", async (ctx) => {
 bot.command("ping", async (ctx) => ctx.reply("pong"));
 
 bot.command("help", async (ctx) => {
+  const curr = userState.get(ctx.from?.id)?.currency || "usd";
+  const goal = `${formatMoney(1, curr)}M`;
   const msg =
     "📊 <b>DCA Shock Bot - Help</b>\n\n" +
     "<b>Basic Commands:</b>\n" +
-    "/dca 100 10 8 - $100/wk, 10yrs, 8%\n" +
+    `/dca 100 10 8 - ${escHtml(formatMoney(100, curr))}/wk, 10yrs, 8%\n` +
     "/dca 100 10 8 shock -30 at 3\n" +
     "/monthly - Switch weekly↔monthly\n\n" +
     "<b>ETFs:</b>\n" +
     "/etf - Show all ETF presets\n" +
     "/voo /qqq /vti /btc - Quick simulate\n\n" +
     "<b>Tools:</b>\n" +
-    "/goal 1000000 20 10 - How much to invest for $1M?\n" +
+    `/goal 1000000 20 10 - How much to invest for ${escHtml(goal)}?\n` +
     "/compare voo qqq - Compare two ETFs\n" +
     "/compare 100 10 8 vs 100 10 12 - Compare 2 custom scenarios\n" +
     "/coach - Will my savings reach a target? (private chat)\n\n" +
     "<b>ETF Returns:</b>\n" +
     HELP_ETF_RETURNS_TEXT;
   const kb = Markup.inlineKeyboard([
-    [Markup.button.callback("🎯 Goal $1M", "goal:1000000"), Markup.button.callback("⚖️ VOO vs QQQ", "cmp:voo:qqq")],
+    [Markup.button.callback(`🎯 Goal ${goal}`, "goal:1000000"), Markup.button.callback("⚖️ VOO vs QQQ", "cmp:voo:qqq")],
     [Markup.button.callback("VOO", "etf:voo"), Markup.button.callback("QQQ", "etf:qqq"), Markup.button.callback("BTC", "etf:btc")],
     [Markup.button.callback("✕ Close", "close")]
   ]);
@@ -1165,7 +1192,10 @@ function sendGoal(ctx, userId, rawTarget, rawYears, rawAnnualReturn) {
 
   const kb = Markup.inlineKeyboard([
     ...(canSimulate ? [[Markup.button.callback("▶️ Simulate this", simCallbackData(weeklyContribution, years, annualReturn))]] : []),
-    [Markup.button.callback("🎯 $500k goal", "goal:500000"), Markup.button.callback("🎯 $1M goal", "goal:1000000")],
+    [
+      Markup.button.callback(`🎯 ${formatMoney(500, curr)}k goal`, "goal:500000"),
+      Markup.button.callback(`🎯 ${formatMoney(1, curr)}M goal`, "goal:1000000")
+    ],
     [Markup.button.callback("✕ Close", "close")]
   ]);
 
@@ -2181,8 +2211,13 @@ bot.action(/^mix:run:(.+)$/, async (ctx) => {
     return;
   }
 
-  // Render full simulation card with the blended params
-  await renderCard(ctx, userId, cur, { source: "mix" });
+  const params = mixRunParams(ctx.match[1], cur);
+  if (!params) {
+    try { await ctx.answerCbQuery("Run /mix first"); } catch {}
+    return;
+  }
+  userState.set(userId, params);
+  await renderCard(ctx, userId, params, { source: "mix" });
 });
 
 // DCA Coach answers. Anything else falls through to the catch-all below.
@@ -2347,6 +2382,7 @@ module.exports = {
   normalizeMixAllocations,
   buildMixSimulationState,
   renderMixSummary,
+  mixRunParams,
   buildWelcomeMenu,
   replyWithWelcomeMenu,
   keyboardFor,

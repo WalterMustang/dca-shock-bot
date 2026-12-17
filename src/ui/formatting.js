@@ -293,6 +293,9 @@ function buildCoachMessage(plan, curr, deps) {
       return gap > 0 && gap < COACH_CENTS_GAP;
     });
   const money = (x) => escHtml(centsMode ? formatMoneyCents(x, curr, { CURRENCIES }) : formatMoney(x, curr));
+  // The suggested top-up is found to the cent, so it keeps its cents even when
+  // the rest of the message shows whole units.
+  const suggestedMoney = (x) => Number.isInteger(x) ? money(x) : escHtml(formatMoneyCents(x, curr, { CURRENCIES }));
   const total = (months) => escHtml(formatCoachDuration(months));
   const pct = (n) => `${n}%`;
 
@@ -333,8 +336,8 @@ function buildCoachMessage(plan, curr, deps) {
 
     if (morePerMonth.status === "ok") {
       msg +=
-        `1️⃣ Contribute more: <b>${money(morePerMonth.monthly)}/month</b> ` +
-        `(+${money(morePerMonth.extra)}) reaches ${money(morePerMonth.finalValue)} by the same deadline.\n`;
+        `1️⃣ Contribute more: <b>${suggestedMoney(morePerMonth.monthly)}/month</b> ` +
+        `(+${suggestedMoney(morePerMonth.extra)}) reaches ${money(morePerMonth.finalValue)} by the same deadline.\n`;
     } else {
       msg +=
         `1️⃣ Contribute more: not reachable. It would need more than the supported maximum of ` +
