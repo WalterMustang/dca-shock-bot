@@ -128,6 +128,28 @@ body {
 .advanced[open] summary { margin-bottom: 0.5rem; }
 
 .chart-card { margin: 0 0 0.9rem; }
+.year-breakdown { margin-bottom: 0.9rem; padding-block: 0; }
+.year-breakdown summary {
+  min-height: 44px;
+  padding-block: 0.625rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.year-breakdown table {
+  width: 100%;
+  margin-bottom: 0.75rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.year-breakdown caption { text-align: left; color: var(--muted); margin-bottom: 0.4rem; }
+.year-breakdown th, .year-breakdown td {
+  padding: 0.4rem 0.2rem;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.year-breakdown th:first-child { text-align: left; }
 .chart { margin: 0.4rem 0 0.2rem; }
 .chart-svg { display: block; width: 100%; height: auto; }
 .chart-svg .grid { stroke: var(--border); stroke-width: 1; }

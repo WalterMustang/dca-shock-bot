@@ -117,11 +117,33 @@
         " for the same plan without the crash. Only the crash differs; every other input is the same.");
     }
     drawChart(v);
+    renderYearBreakdown(v);
     lastResult = result;
     refreshShare();
   }
 
   function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
+
+  function renderYearBreakdown(v) {
+    var hasRows = v.yearBreakdown.length > 0;
+    el("sim-breakdown-table").hidden = !hasRows;
+    el("sim-breakdown-empty").hidden = hasRows;
+    setText("sim-breakdown-caption", v.crash
+      ? "Projected balance with crash (solid chart line), nominal"
+      : "Projected balance, nominal");
+
+    var rows = document.createDocumentFragment();
+    v.yearBreakdown.forEach(function (year) {
+      var row = rows.appendChild(document.createElement("tr"));
+      var heading = row.appendChild(document.createElement("th"));
+      heading.scope = "row";
+      heading.textContent = year.year + (year.partial ? " (partial)" : "");
+      [year.contributed, year.gains, year.ending].forEach(function (amount) {
+        row.appendChild(document.createElement("td")).textContent = amount;
+      });
+    });
+    el("sim-breakdown-rows").replaceChildren(rows);
+  }
 
   // ── Chart (inline SVG; no chart library or external service) ─────────────────
   function svg(name, attrs, parent) {
