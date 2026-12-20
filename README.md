@@ -7,7 +7,7 @@
 DCA Shock Bot is a Telegram bot that simulates dollar-cost averaging (DCA) with market-crash scenarios, so you can see how regular contributions might hold up when markets fall.
 Try it to stress-test a plan in under a minute, compare ETF presets side by side, or ask `/coach` whether a monthly contribution will reach a savings target.
 
-### [🧭 Try DCA Coach in your browser](https://waltermustang.github.io/dca-shock-bot/#coach) · [Good first issues](https://github.com/WalterMustang/dca-shock-bot/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
+### [🧭 Try DCA Coach in your browser](https://waltermustang.github.io/dca-shock-bot/#coach) · [Start here if you want to contribute](#start-here)
 
 No Telegram or sign-up needed: check whether a monthly contribution reaches a savings goal, right on your phone.
 
@@ -332,6 +332,16 @@ dca-shock-bot/
 ## Contributing
 
 Small fixes to simulation accuracy, Telegram usability, setup and docs are welcome.
+
+### Start here
+
+- **Web:** [Make the Simulator chart lines easier to tell apart](https://github.com/WalterMustang/dca-shock-bot/issues/104).
+- **Telegram:** [Fix a misleading Coach message](https://github.com/WalterMustang/dca-shock-bot/issues/84).
+- **Research, no code needed:** [Find a USD gold price dataset we can redistribute](https://github.com/WalterMustang/dca-shock-bot/issues/106). Share source and license links, not data files.
+
+Comment on the issue before you start and wait for a maintainer to confirm, so nobody duplicates the work.
+
+### More ways to help
 
 - Browse the [open issues](https://github.com/WalterMustang/dca-shock-bot/issues). Those labelled [good first issue](https://github.com/WalterMustang/dca-shock-bot/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are a gentle way in.
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started without a Telegram token (`npm ci`, `npm run demo`, `npm test`), for the file map and for the PR checklist.
