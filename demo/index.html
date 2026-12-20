@@ -115,6 +115,23 @@
             </ul>
           </figure>
 
+          <details class="card year-breakdown">
+            <summary>Year-by-year breakdown</summary>
+            <p id="sim-breakdown-empty" class="muted" hidden>The plan has no completed contribution periods.</p>
+            <table id="sim-breakdown-table">
+              <caption id="sim-breakdown-caption"></caption>
+              <thead>
+                <tr>
+                  <th scope="col">Year</th>
+                  <th scope="col">Total contributed</th>
+                  <th scope="col">Gain/loss</th>
+                  <th scope="col">Ending balance</th>
+                </tr>
+              </thead>
+              <tbody id="sim-breakdown-rows"></tbody>
+            </table>
+          </details>
+
           <div class="stat-grid" aria-live="polite">
             <article class="card result">
               <p class="result-label">Total contributed</p>

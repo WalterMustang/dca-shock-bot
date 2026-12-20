@@ -2150,6 +2150,41 @@ test("Simulator gives the same results as Telegram /dca for a weekly and a month
   assert.strictEqual(Sim.simulatorDemoView(SIM_PARITY_CASES[0].form).sim.series.length, 520);
 });
 
+test("Simulator breakdown uses actual year boundaries and keeps the final partial year", () => {
+  const Sim = loadDemoSimulator();
+  const money = (value) => formattingModule.formatMoney(value, "chf", { CURRENCIES, locale: "en-US" });
+  for (const { name, form } of SIM_PARITY_CASES) {
+    const perYear = name === "weekly" ? 52 : 12;
+    for (const crash of [false, true]) {
+      const { sim, comparison, view } = Sim.simulatorDemoView({
+        ...form, years: "49.55", currency: "chf", crash, crashYear: "2", crashSize: "50", returnPct: "0"
+      });
+      assert.strictEqual(view.chart.points.some((point) => point.year === 1), false);
+      assert.strictEqual(view.yearBreakdown.length, 50);
+      for (const [index, row] of view.yearBreakdown.entries()) {
+        const year = index + 1;
+        const period = Math.min(year * perYear, sim.series.length);
+        const ending = sim.series[period - 1];
+        const contributed = index === 49 ? sim.contributed : sim.params.weeklyAmount * period;
+        assert.deepStrictEqual(plain(row), {
+          year, partial: year === 50, contributed: money(contributed),
+          gains: money(ending - contributed), ending: money(ending)
+        });
+      }
+      const last = view.yearBreakdown.at(-1);
+      assert.strictEqual(last.contributed, view.contributed);
+      assert.strictEqual(last.gains, view.gains);
+      assert.strictEqual(last.ending, view.ending);
+      assert.strictEqual(last.ending, money(view.chart.points.at(-1).balance));
+      if (crash) assert.notStrictEqual(last.ending, money(comparison.sim.finalValue));
+    }
+    const whole = Sim.simulatorDemoView({ ...form, years: "5" }).view.yearBreakdown;
+    assert.strictEqual(whole.length, 5);
+    assert.strictEqual(whole.at(-1).partial, false);
+    assert.strictEqual(Sim.simulatorDemoView({ ...form, years: "0" }).view.yearBreakdown.length, 0);
+  }
+});
+
 test("Simulator no-crash comparison changes only the crash settings", () => {
   const Sim = loadDemoSimulator();
   for (const { name, form } of SIM_PARITY_CASES) {
