@@ -119,6 +119,27 @@ function chartData(sim, comparison) {
   return { points, max, years: p.years, crashYear };
 }
 
+function yearBreakdown(sim, money) {
+  const perYear = sim.params.frequency === "monthly" ? 12 : 52;
+  const totalPeriods = sim.series.length;
+  const rows = [];
+  for (let year = 1; (year - 1) * perYear < totalPeriods; year++) {
+    const period = Math.min(year * perYear, totalPeriods);
+    const ending = sim.series[period - 1];
+    // Contributions are fixed each period. Use the simulator's totals on the
+    // final row so it rounds exactly like the summary, even with fractional inputs.
+    const contributed = period === totalPeriods ? sim.contributed : sim.params.weeklyAmount * period;
+    rows.push({
+      year,
+      partial: period < year * perYear,
+      contributed: money(contributed),
+      gains: money(ending - contributed),
+      ending: money(ending)
+    });
+  }
+  return rows;
+}
+
 /**
  * The Simulator result for the form, as typed.
  *
@@ -203,6 +224,7 @@ function simulatorDemoView(form) {
       }
       : null,
     chart: chartData(sim, comparison ? comparison.sim : null),
+    yearBreakdown: yearBreakdown(sim, money),
     symbol: CURRENCIES[curr].symbol
   };
 
