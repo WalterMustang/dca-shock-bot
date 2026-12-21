@@ -4,14 +4,20 @@
 ![License](https://img.shields.io/badge/License-MIT-blue)
 ![Telegram Bot](https://img.shields.io/badge/Telegram-Bot-blue)
 
-DCA Shock Bot is a Telegram bot that simulates dollar-cost averaging (DCA) with market-crash scenarios, so you can see how regular contributions might hold up when markets fall.
-Try it to stress-test a plan in under a minute, compare ETF presets side by side, or ask `/coach` whether a monthly contribution will reach a savings target.
+## What does a crash change?
+
+DCA Shock Bot simulates dollar-cost averaging with weekly or monthly contributions.
+In the **Base** example, you put in **$100 a week for 10 years** at an assumed 7% annual return with no fees.
+A 30% drop in year 3 leaves **$66,043** at the end, compared with **$74,380** without the crash.
+That’s **$8,337 less** even though the balance regains its pre-crash peak in **44 weeks** as contributions continue.
+
+[Try the live Simulator](https://waltermustang.github.io/dca-shock-bot/#simulator) and toggle the crash, or open [DCA Shock Bot on Telegram](https://t.me/DcaShockBot), send `/start`, then send `/dca 100 10 7 shock -30 at 3` in weekly mode with USD selected.
+
+> Returns, crashes and presets are **illustrative assumptions, not predictions**.
 
 ### [🧭 Try DCA Coach in your browser](https://waltermustang.github.io/dca-shock-bot/#coach) · [Start here if you want to contribute](#start-here)
 
 No Telegram or sign-up needed: check whether a monthly contribution reaches a savings goal, right on your phone.
-
-> All returns, crashes and presets in this bot are **illustrative assumptions, not predictions**.
 
 **[Try it on Telegram](#try-it-on-telegram)** · **[Self-host it](#self-host-it)** · [DCA Coach](#dca-coach) · [Commands](#commands) · [Contributing](#contributing)
 
@@ -19,12 +25,24 @@ No Telegram or sign-up needed: check whether a monthly contribution reaches a sa
 
 Open [t.me/DcaShockBot](https://t.me/DcaShockBot), send `/start`, then `/help` for the command list and quick buttons.
 
-<!--
-  Demo GIF placeholder. Record the demo below in a real chat with the bot, save it
-  as docs/demo-coach.gif, then replace this comment with:
+### Example output structure
 
-  ![DCA Coach demo: /coach 100000 500 10 in CHF](docs/demo-coach.gif)
--->
+The Telegram chart caption describes the plan with the crash. The browser Simulator adds the comparison with the same plan without a crash.
+
+| Result | Base example in USD |
+| --- | --- |
+| Header | 📈 DCA Shock Bot · Weekly: $100 · Years: 10 · Return: 7% |
+| Shock | -30% @ year 3 |
+| Total contributed | $52,000 |
+| Final balance (nominal) | $66,043 |
+| Gains | $14,043 (27.0% ROI) |
+| Maximum drawdown | -30.0% |
+| Real balance after 3% annual inflation | $49,142 in today’s money |
+| Crash impact (Simulator) | $8,337 (11.2%) below the $74,380 no-crash balance |
+| Recovery time | 44 weeks to regain the pre-crash peak |
+| Caption and disclaimer | 🧾 Assumptions: constant return, no taxes, fees as shown. ⚠️ Education only — not financial advice. |
+
+[Reproduce this comparison and explore the other demo scenarios](docs/demo-scenarios.md).
 
 ### Quick demo: DCA Coach in CHF
 
@@ -97,6 +115,8 @@ More quick tries (the classic simulator and comparison):
 /dca 100 10 8 shock -30 at 3
 /compare voo qqq
 ```
+
+<a id="coach"></a>
 
 ## DCA Coach
 

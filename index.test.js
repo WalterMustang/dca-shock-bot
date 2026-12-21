@@ -230,6 +230,32 @@ test("clampParams enforces limits", () => {
   assert.strictEqual(result.annualFeePct, LIMITS.annualFeePct.max);
 });
 
+// Crash input validation
+
+test("clampParams falls back independently for invalid crash sizes and years", () => {
+  for (const invalid of [NaN, Infinity, -Infinity, "invalid", {}]) {
+    const size = clampParams({ shockPct: invalid, shockYear: 2 });
+    assert.strictEqual(size.shockPct, -30);
+    assert.strictEqual(size.shockYear, 2);
+
+    const year = clampParams({ shockPct: -40, shockYear: invalid });
+    assert.strictEqual(year.shockPct, -40);
+    assert.strictEqual(year.shockYear, 3);
+  }
+});
+
+test("clampParams accepts numeric crash strings", () => {
+  const params = clampParams({ shockPct: "-42.5", shockYear: "1.5" });
+  assert.strictEqual(params.shockPct, -42.5);
+  assert.strictEqual(params.shockYear, 1.5);
+});
+
+test("clampParams ignores inherited crash settings and an own constructor key", () => {
+  const inherited = Object.create({ shockPct: -90, shockYear: 1 });
+  inherited.constructor = { shockPct: -50, shockYear: 2 };
+  assert.deepStrictEqual(clampParams(inherited), clampParams({}));
+});
+
 test("clampParams handles shock parameters", () => {
   const withShock = clampParams({ shockPct: -30, shockYear: 5, years: 10 });
   assert.strictEqual(withShock.shockPct, -30);
@@ -315,6 +341,59 @@ test("simulateDCA applies fees correctly", () => {
 
   // Fee should reduce final value
   assert(withFee.finalValue < noFee.finalValue);
+});
+
+// Crash size, contributions and fees
+
+test("simulateDCA records a zero-size shock without changing any balance", () => {
+  const plan = { years: 2, annualReturnPct: 7 };
+  const result = simulateDCA({ ...plan, shockPct: 0, shockYear: 1 });
+  assert.strictEqual(result.shockPeriod, 52);
+  assert.deepStrictEqual(result.series, simulateDCA(plan).series);
+  assert.strictEqual(result.maxDrawdownPct, 0);
+  assert.strictEqual(result.recoveryWeeks, 0);
+});
+
+test("simulateDCA applies the largest allowed crash and stays below the peak through year end", () => {
+  const result = simulateDCA({
+    weeklyAmount: 100, years: 3, annualReturnPct: 0, frequency: "monthly",
+    shockPct: LIMITS.shockPct.min, shockYear: 2
+  });
+  assertClose(result.series[23], 120);
+  assertClose(result.finalValue, 1320);
+  assertClose(result.maxDrawdownPct, -95);
+  assert.strictEqual(result.recoveryWeeks, null);
+});
+
+test("simulateDCA keeps a zero contribution at zero through a crash", () => {
+  const result = simulateDCA({ ...PRESETS.base, weeklyAmount: 0 });
+  assert.strictEqual(result.shockPeriod, 156);
+  assert.deepStrictEqual(result.series, Array(520).fill(0));
+  assert.strictEqual(result.contributed, 0);
+  assert.strictEqual(result.gains, 0);
+  assert.strictEqual(result.maxDrawdownPct, 0);
+  assert.strictEqual(result.recoveryWeeks, 0);
+});
+
+test("simulateDCA charges the maximum fee through the crash and subsequent contributions", () => {
+  const plan = { years: 2, weeklyAmount: 100, annualReturnPct: 0, annualFeePct: LIMITS.annualFeePct.max };
+  const baseline = simulateDCA(plan);
+  const result = simulateDCA({ ...plan, shockPct: -50, shockYear: 1 });
+  // The missing half of the first year's balance incurs one more year of fees.
+  const lost = baseline.series[51] / 2;
+  assertClose(result.series[51], lost);
+  assertClose(baseline.finalValue - result.finalValue, lost * 0.95);
+});
+
+// Crash timing and recovery
+
+test("simulateDCA applies no crash to an empty horizon even with a shock scheduled", () => {
+  const result = simulateDCA({ ...PRESETS.base, years: LIMITS.years.min });
+  assert.deepStrictEqual(result.series, []);
+  assert.strictEqual(result.contributed, 0);
+  assert.strictEqual(result.finalValue, 0);
+  assert.strictEqual(result.maxDrawdownPct, 0);
+  assert.strictEqual(result.recoveryWeeks, null);
 });
 
 test("simulateDCA handles shock events", () => {
@@ -408,6 +487,8 @@ test("simulateDCA calculates recovery time", () => {
   assert(result.recoveryWeeks !== null);
   assert(result.recoveryWeeks > 0);
 });
+
+// Horizon and return limits
 
 test("simulateDCA handles 0 years", () => {
   const result = simulateDCA({
@@ -2370,6 +2451,50 @@ test("Simulator chart places a fractional-year monthly crash at its simulated mo
   // No crash: no marker.
   assert.strictEqual(Sim.simulatorDemoView({ ...form, crash: false }).view.chart.crashYear, null);
 });
+
+// README example
+
+test("README Base example matches the weekly simulation and no-crash comparison", () => {
+  const readme = demoFs.readFileSync(require.resolve("./README.md"), "utf8");
+  const section = (heading) => readme.split(heading)[1].split(/^#/m)[0];
+  const intro = section("## What does a crash change?");
+  const table = section("### Example output structure");
+  const result = simulateDCA(PRESETS.base);
+  const baseline = simulateDCA({ ...PRESETS.base, shockPct: null, shockYear: null });
+  const money = (value) => formattingModule.formatMoney(value, "usd", { CURRENCIES, locale: "en-US" });
+  const difference = baseline.finalValue - result.finalValue;
+  const percent = (100 * difference / baseline.finalValue).toFixed(1);
+  const roi = (100 * result.gains / result.contributed).toFixed(1);
+
+  const p = result.params;
+  const figures = (text) => text.match(/-?\$?\d+(?:,\d{3})*(?:\.\d+)?%?/g);
+  const inputs = [money(p.weeklyAmount), String(p.years), p.annualReturnPct + "%"];
+  assert.deepStrictEqual(figures(intro), [
+    ...inputs, Math.abs(p.shockPct) + "%", String(p.shockYear),
+    money(result.finalValue), money(baseline.finalValue), money(difference), String(result.recoveryWeeks),
+    String(p.weeklyAmount), String(p.years), String(p.annualReturnPct), String(p.shockPct), String(p.shockYear)
+  ]);
+
+  const rows = table.split(/\r?\n/);
+  const expected = [
+    ["Header", inputs],
+    ["Shock", [p.shockPct + "%", String(p.shockYear)]],
+    ["Total contributed", [money(result.contributed)]],
+    ["Final balance (nominal)", [money(result.finalValue)]],
+    ["Gains", [money(result.gains), roi + "%"]],
+    ["Maximum drawdown", [result.maxDrawdownPct.toFixed(1) + "%"]],
+    ["Real balance after " + p.inflationPct + "% annual inflation", [money(result.inflationAdjusted)]],
+    ["Crash impact (Simulator)", [money(difference), percent + "%", money(baseline.finalValue)]],
+    ["Recovery time", [String(result.recoveryWeeks)]]
+  ];
+  for (const [label, values] of expected) {
+    const row = rows.find((line) => line.startsWith("| " + label + " |"));
+    assert(row, label);
+    assert.deepStrictEqual(figures(row.split("|")[2]), values, label);
+  }
+});
+
+// Browser demo navigation
 
 test("Demo page: Simulator is the default tab, tabs run Simulator, Coach, Replay, and every asset path is relative", () => {
   const html = demoFs.readFileSync("./demo/index.html", "utf8");
