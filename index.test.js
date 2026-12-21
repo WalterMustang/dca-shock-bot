@@ -103,7 +103,7 @@ function test(name, fn) {
 }
 
 function assertClose(actual, expected, tolerance = 0.01) {
-  if (Math.abs(actual - expected) > tolerance) {
+  if (!Number.isFinite(actual) || !Number.isFinite(expected) || Math.abs(actual - expected) > tolerance) {
     throw new Error(`Expected ${actual} to be close to ${expected} (tolerance: ${tolerance})`);
   }
 }
@@ -2467,6 +2467,17 @@ test("README Base example matches the weekly simulation and no-crash comparison"
   const roi = (100 * result.gains / result.contributed).toFixed(1);
 
   const p = result.params;
+  const command = intro.match(/`(\/dca [^`]+)`/);
+  assert(command, "Missing Telegram quickstart command");
+  assert.deepStrictEqual(parseDcaCommand(command[1]), p, "Telegram command must reproduce the Base plan");
+  assert.strictEqual(p.frequency, "weekly");
+  assert(intro.includes(`${money(p.weeklyAmount)} a week for ${p.years} years`));
+  assert(intro.includes("weekly mode"));
+  const recovery = `${result.recoveryWeeks} weeks`;
+  assert(intro.includes(recovery), "Show recovery in weeks in the introduction");
+  assert(table.includes(`| Recovery time | ${recovery} `), "Show recovery in weeks in the table");
+  assert(table.includes(`Weekly: ${money(p.weeklyAmount)}`), "Show the weekly contribution in the header");
+
   const figures = (text) => text.match(/-?\$?\d+(?:,\d{3})*(?:\.\d+)?%?/g);
   const inputs = [money(p.weeklyAmount), String(p.years), p.annualReturnPct + "%"];
   assert.deepStrictEqual(figures(intro), [
