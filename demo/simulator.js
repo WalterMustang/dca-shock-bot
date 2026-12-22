@@ -15,6 +15,8 @@
   var currency = document.getElementById("sim-currency");
 
   var lastResult = null;
+  // The preset the copied link opens: the last one loaded, also after its values were edited.
+  var sharedPreset = null;
 
   function el(id) { return document.getElementById(id); }
   function setText(id, text) { el(id).textContent = text; }
@@ -49,7 +51,7 @@
     button.appendChild(name);
     button.appendChild(rate);
     button.appendChild(crash);
-    button.addEventListener("click", function () { applyPreset(key); });
+    button.addEventListener("click", function () { applyPreset(key); dropPresetHash(key); });
     presetBox.appendChild(button);
   });
 
@@ -63,6 +65,31 @@
     crashToggle.checked = values.crash;
     render();
     markPreset(key);
+    sharedPreset = key;
+    setText("sim-preset-copy", "🔗 Copy " + PRESET_INFO[key] + " preset link");
+    setText("sim-preset-modified", "");
+    clearLinkResult();
+  }
+
+  function clearLinkResult() {
+    setText("sim-preset-note", "");
+    el("sim-preset-link").hidden = true;
+  }
+
+  // Keep "#preset=…" in the address only while that preset is on screen, unedited.
+  function dropPresetHash(key) {
+    if (!/^#preset=/.test(location.hash) || (key && Sim.presetFromHash(location.hash) === key)) return;
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* file:// in some browsers */ }
+  }
+
+  function planEdited() {
+    markPreset(null);
+    var text = "You changed this plan. The link opens the original " + PRESET_INFO[sharedPreset] + " preset, without your changes.";
+    // Only once: setting it on every keystroke would make screen readers repeat it.
+    if (el("sim-preset-modified").textContent !== text) setText("sim-preset-modified", text);
+    clearLinkResult();
+    dropPresetHash(null);
+    render();
   }
 
   function markPreset(key) {
@@ -96,6 +123,7 @@
     if (!result.ok) {
       lastResult = null;
       refreshShare();
+      refreshCsv();
       return;
     }
 
@@ -120,6 +148,7 @@
     renderYearBreakdown(v);
     lastResult = result;
     refreshShare();
+    refreshCsv();
   }
 
   function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
@@ -281,10 +310,58 @@
     window.DcaExport.save(new Blob([shareImage.svg], { type: "image/svg+xml;charset=utf-8" }), shareImage.fileName.replace(/\.png$/, ".svg"));
   });
 
-  form.addEventListener("input", function () { markPreset(null); render(); });
-  form.addEventListener("change", function () { markPreset(null); render(); });
+  // ── Download CSV (the full series of the plan on screen; nothing is uploaded) ──
+  function refreshCsv() {
+    var empty = !lastResult || lastResult.sim.series.length === 0;
+    el("sim-csv").disabled = empty;
+    if (!lastResult) { setText("sim-csv-hint", ""); return; }
+    var code = Coach.CURRENCIES[lastResult.params.currency].code;
+    setText("sim-csv-hint", empty
+      ? "The plan has no completed contribution periods."
+      : "Contains your plan's amounts in " + code + ": one row per " + lastResult.view.cadence + ", with money put in and the nominal ending balance" +
+        (lastResult.comparison ? ", plus the balance without the crash" : "") + ". Made in your browser; nothing is uploaded.");
+  }
+
+  el("sim-csv").addEventListener("click", function () {
+    var file = Sim.simulatorCsv(lastResult);
+    if (file.ok) window.DcaExport.save(new Blob([file.csv], { type: "text/csv;charset=utf-8" }), file.fileName);
+  });
+
+  // ── Copy preset link (the preset's ID only, never the form) ──
+  el("sim-preset-copy").addEventListener("click", function () {
+    var key = sharedPreset;
+    var link = Sim.presetLink(key, window.location);
+    clearLinkResult();
+    function copied() {
+      if (key === sharedPreset) setText("sim-preset-note", "Link to the " + PRESET_INFO[key] + " preset copied.");
+    }
+    function failed() {
+      if (key !== sharedPreset) return;
+      var box = el("sim-preset-link");
+      box.value = link;
+      box.hidden = false;
+      box.focus();
+      box.select();
+      setText("sim-preset-note", "Your browser blocked copying. Copy the link from the box.");
+    }
+    // Missing on pages not served over https or from localhost.
+    if (!navigator.clipboard || !navigator.clipboard.writeText) { failed(); return; }
+    navigator.clipboard.writeText(link).then(copied, failed);
+  });
+
+  form.addEventListener("input", planEdited);
+  form.addEventListener("change", planEdited);
   form.addEventListener("submit", function (event) { event.preventDefault(); render(); });
 
-  // Start from the bot's Base preset (/base).
+  // A preset link opened, or reached with Back or Forward, while the page is already loaded.
+  window.addEventListener("hashchange", function () {
+    var key = Sim.presetFromHash(location.hash);
+    if (key) applyPreset(key);
+  });
+
+  // Start from the bot's Base preset (/base), then the preset in the link, if any. Base goes first
+  // so the crash fields are filled in even when the linked preset has no crash.
   applyPreset("base");
+  var linkedPreset = Sim.presetFromHash(location.hash);
+  if (linkedPreset) applyPreset(linkedPreset);
 })();

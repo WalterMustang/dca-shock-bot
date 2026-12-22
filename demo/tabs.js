@@ -1,5 +1,6 @@
 // Three tabs: Simulator (the default), Coach and Replay. The page's own URL opens the first
-// tab; #simulator, #coach and #replay in the address pick a tab and can be shared.
+// tab; #simulator, #coach and #replay in the address pick a tab and can be shared. Anything else opens the first tab, including
+// the Simulator's own #preset=base, #preset=bull and #preset=pain (see simulator.js).
 (function () {
   "use strict";
 

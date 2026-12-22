@@ -29,6 +29,12 @@
       <div class="presets" role="group" aria-label="Presets from the bot">
         <span class="presets-label">Presets</span>
         <div class="preset-buttons" id="sim-presets"></div>
+        <div class="preset-share">
+          <button type="button" class="button secondary" id="sim-preset-copy" aria-describedby="sim-preset-modified">🔗 Copy preset link</button>
+          <p class="hint" id="sim-preset-modified" aria-live="polite"></p>
+          <p class="note" id="sim-preset-note" aria-live="polite"></p>
+          <input id="sim-preset-link" type="text" readonly aria-label="Preset link" hidden>
+        </div>
       </div>
 
       <form id="sim-form" class="card form" novalidate>
@@ -175,6 +181,10 @@
             </div>
             <p class="note" id="sim-share-note" aria-live="polite"></p>
           </section>
+          <div class="csv-actions">
+            <button type="button" class="button secondary" id="sim-csv" aria-describedby="sim-csv-hint">📄 Download CSV</button>
+            <p class="hint" id="sim-csv-hint"></p>
+          </div>
         </div>
         <p class="card invalid" id="sim-invalid" hidden>Fix the highlighted value to see results.</p>
       </section>

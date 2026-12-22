@@ -90,6 +90,21 @@ body {
 .preset[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+.preset-share { margin-top: 0.5rem; }
+.preset-share .hint:empty { display: none; }
+.preset-share input {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 0.4rem;
+  padding: 0 0.6rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.preset-share input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .input-row { display: flex; gap: 0.5rem; }
 .input-row input { flex: 1; min-width: 0; }
 .input-row select {
@@ -295,6 +310,7 @@ code { font-size: 0.95em; }
 
 .share-actions { margin: 0.9rem 0; align-items: center; }
 .share-actions .note { margin: 0; }
+.csv-actions { margin: 0.9rem 0; }
 .share-card { margin: 0 0 0.9rem; }
 .share-title { margin: 0 0 0.4rem; font-size: 1.05rem; }
 .share-title:focus { outline: none; }
