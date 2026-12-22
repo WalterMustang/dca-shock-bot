@@ -121,6 +121,7 @@ are bundled as a local file, so opening the built HTML directly still works.
 
 ![DCA Coach tab of the browser demo on a phone](docs/demo-coach-phone.png)
 ![Simulator tab of the browser demo on a phone, with a crash and the no-crash overlay](docs/demo-simulator-phone.png)
+![Simulator tab on a phone, light and dark: Copy Bull preset link and Download CSV after editing the preset](docs/demo-simulator-csv-preset-link-phone.png)
 ![Replay tab of the browser demo on a phone: BTC/USD, $100 every Monday, 2021 to 2025](docs/demo-replay-phone.png)
 
 More quick tries (the classic simulator and comparison):

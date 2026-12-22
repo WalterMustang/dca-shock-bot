@@ -3262,6 +3262,112 @@ test("Demo page: CSV and preset link controls say what they contain (#105, #107)
   assert(js.includes("Sim.presetLink(key, window.location)"), "the link is built from the preset ID and the page address only");
 });
 
+/** Run demo/simulator.js against a tiny fake page. `clipboard` stands in for navigator.clipboard. */
+function loadSimulatorPage(hash, clipboard) {
+  const node = () => {
+    const attrs = {};
+    const n = {
+      value: "", textContent: "", hidden: false, checked: false, children: [], listeners: {}, focused: 0,
+      setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: (k) => attrs[k], removeAttribute: (k) => { delete attrs[k]; },
+      appendChild: (child) => { n.children.push(child); return child; }, replaceChildren: () => {},
+      addEventListener: (type, fn) => { n.listeners[type] = fn; }, focus: () => { n.focused++; }, select: () => {},
+      querySelectorAll: () => n.children
+    };
+    return n;
+  };
+  const nodes = {};
+  const el = (id) => (nodes[id] = nodes[id] || node());
+  const cadence = { weekly: node(), monthly: node() };
+  el("sim-form").querySelector = (selector) => {
+    if (selector === ".advanced") return node();
+    const value = (/value="(\w+)"/.exec(selector) || [])[1];
+    if (!value) return { value: cadence.monthly.checked ? "monthly" : "weekly" };
+    cadence.weekly.checked = cadence.monthly.checked = false;
+    return cadence[value];
+  };
+  el("sim-share").hidden = true;
+  el("sim-preset-link").hidden = true;
+  el("sim-currency").value = "usd";
+  const location = { protocol: "https:", origin: "https://example.test", pathname: "/dca-shock-bot/", search: "", hash };
+  const windowListeners = {};
+  const sandbox = {
+    document: { getElementById: el, createElement: node, createElementNS: node, createDocumentFragment: node },
+    location, navigator: { clipboard },
+    history: { replaceState: (a, b, url) => { location.hash = url.includes("#") ? url.slice(url.indexOf("#")) : ""; } },
+    addEventListener: (type, fn) => { windowListeners[type] = fn; }
+  };
+  sandbox.window = sandbox;
+  demoVm.createContext(sandbox);
+  demoVm.runInContext(buildCoachBundle(), sandbox);
+  demoVm.runInContext(demoFs.readFileSync("./demo/simulator.js", "utf8"), sandbox, { filename: "simulator.js" });
+  return {
+    el, location,
+    pressed: () => el("sim-presets").children.filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.getAttribute("data-preset")),
+    pick: (key) => el("sim-presets").children.find((b) => b.getAttribute("data-preset") === key).listeners.click(),
+    edit(field, value) { el(`sim-${field}`).value = value; el("sim-form").listeners.input(); },
+    copy: () => el("sim-preset-copy").listeners.click(),
+    changeHash(next) { location.hash = next; windowListeners.hashchange(); }
+  };
+}
+
+/** A clipboard whose write finishes, at once, when the test calls ok() or fail(). */
+function fakeClipboard() {
+  const board = { text: null, writeText(text) { board.text = text; return { then: (ok, fail) => { board.ok = ok; board.fail = fail; } }; } };
+  return board;
+}
+
+test("Simulator page: preset links load their preset; the address and note stay true after edits (#107)", () => {
+  for (const [hash, key, rate] of [["", "base", "7"], ["#simulator", "base", "7"], ["#preset=bull", "bull", "12"], ["#preset=pain", "pain", "7"], ["#preset=nope", "base", "7"]]) {
+    const page = loadSimulatorPage(hash, fakeClipboard());
+    assert.deepStrictEqual(page.pressed(), [key], hash);
+    assert.strictEqual(page.el("sim-returnPct").value, rate, hash);
+    assert.strictEqual(page.el("sim-crashSize").value, key === "pain" ? "50" : "30", "crash fields are never empty");
+    assert.strictEqual(page.location.hash, hash, "opening a link does not rewrite it");
+  }
+
+  const board = fakeClipboard();
+  const page = loadSimulatorPage("#preset=bull", board);
+  page.edit("amount", "98765.43");
+  assert.deepStrictEqual(page.pressed(), []);
+  assert.strictEqual(page.location.hash, "");
+  assert(/opens the original Bull preset, without your changes/.test(page.el("sim-preset-modified").textContent));
+  page.copy();
+  assert.strictEqual(board.text, "https://example.test/dca-shock-bot/#preset=bull", "the edited plan is not in the link");
+  board.ok();
+  assert.strictEqual(page.el("sim-preset-note").textContent, "Link to the Bull preset copied.");
+  assert(page.el("sim-preset-link").hidden);
+
+  page.changeHash("#preset=nope");
+  assert.strictEqual(page.el("sim-amount").value, "98765.43", "an unknown ID keeps the plan on screen");
+  page.changeHash("#preset=pain");
+  assert.deepStrictEqual(page.pressed(), ["pain"]);
+  assert.strictEqual(page.el("sim-preset-modified").textContent, "");
+  page.pick("base");
+  assert.strictEqual(page.location.hash, "", "another preset drops the old link from the address");
+});
+
+test("Simulator page: a blocked, missing or failing clipboard shows the link to copy by hand (#107)", () => {
+  const link = "https://example.test/dca-shock-bot/#preset=base";
+  const blocked = fakeClipboard();
+  for (const clipboard of [undefined, {}, { writeText() { throw new Error("not allowed"); } }, blocked]) {
+    const page = loadSimulatorPage("", clipboard);
+    page.copy();
+    if (clipboard === blocked) blocked.fail();
+    assert.strictEqual(page.el("sim-preset-link").hidden, false);
+    assert.strictEqual(page.el("sim-preset-link").value, link);
+    assert(/blocked copying/.test(page.el("sim-preset-note").textContent));
+  }
+
+  // The refusal arrives after the visitor went back to typing: leave their focus alone.
+  const late = fakeClipboard();
+  const page = loadSimulatorPage("", late);
+  page.copy();
+  page.edit("amount", "250");
+  late.fail();
+  assert.strictEqual(page.el("sim-preset-link").hidden, true);
+  assert.strictEqual(page.el("sim-preset-link").focused, 0);
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Summary
 // ─────────────────────────────────────────────────────────────────────────────

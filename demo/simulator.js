@@ -17,6 +17,8 @@
   var lastResult = null;
   // The preset the copied link opens: the last one loaded, also after its values were edited.
   var sharedPreset = null;
+  // Counts copies and edits, so a slow clipboard answer is ignored once the visitor has moved on.
+  var copyTurn = 0;
 
   function el(id) { return document.getElementById(id); }
   function setText(id, text) { el(id).textContent = text; }
@@ -72,6 +74,7 @@
   }
 
   function clearLinkResult() {
+    copyTurn++;
     setText("sim-preset-note", "");
     el("sim-preset-link").hidden = true;
   }
@@ -332,11 +335,12 @@
     var key = sharedPreset;
     var link = Sim.presetLink(key, window.location);
     clearLinkResult();
+    var turn = copyTurn;
     function copied() {
-      if (key === sharedPreset) setText("sim-preset-note", "Link to the " + PRESET_INFO[key] + " preset copied.");
+      if (turn === copyTurn) setText("sim-preset-note", "Link to the " + PRESET_INFO[key] + " preset copied.");
     }
     function failed() {
-      if (key !== sharedPreset) return;
+      if (turn !== copyTurn) return;
       var box = el("sim-preset-link");
       box.value = link;
       box.hidden = false;
@@ -344,9 +348,12 @@
       box.select();
       setText("sim-preset-note", "Your browser blocked copying. Copy the link from the box.");
     }
-    // Missing on pages not served over https or from localhost.
-    if (!navigator.clipboard || !navigator.clipboard.writeText) { failed(); return; }
-    navigator.clipboard.writeText(link).then(copied, failed);
+    // navigator.clipboard is missing on pages not served over https or from localhost.
+    try {
+      navigator.clipboard.writeText(link).then(copied, failed);
+    } catch (e) {
+      failed();
+    }
   });
 
   form.addEventListener("input", planEdited);
