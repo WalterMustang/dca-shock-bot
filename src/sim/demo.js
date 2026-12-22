@@ -82,6 +82,29 @@ function presetForm(key) {
   return form;
 }
 
+const PRESET_HASH = "#preset=";
+
+/** The preset ID in a "#preset=bull" address, or null when it is missing or not a built-in preset. */
+function presetFromHash(hash) {
+  const text = String(hash || "");
+  const key = text.startsWith(PRESET_HASH) ? text.slice(PRESET_HASH.length) : "";
+  return hasOwn(PRESETS, key) ? key : null;
+}
+
+/**
+ * A link that opens the Simulator with a built-in preset. The preset ID is all it carries: only the
+ * page's origin and path are kept, so no form value, query or fragment gets in. A page opened from
+ * a file links to the public demo instead, since its path could name the visitor's folders.
+ * @param {string} key Preset ID
+ * @param {{protocol:string, origin:string, pathname:string}} page window.location
+ * @returns {string|null}
+ */
+function presetLink(key, page) {
+  if (!hasOwn(PRESETS, key)) return null;
+  const base = /^https?:$/.test(page.protocol) ? page.origin + page.pathname : DEMO_URL;
+  return base + PRESET_HASH + key;
+}
+
 /**
  * Evenly spaced chart points. Always keeps the last period and, with a crash, the period
  * just before it and the crash period itself, so the drop is drawn where the simulation
@@ -319,6 +342,41 @@ function simulatorImage(result, options = {}) {
   return { ok: true, amounts, fileName: amounts ? "dca-simulator-plan-amounts.png" : "dca-simulator-plan-private.png", svg: renderSimulatorImageSvg(model), model };
 }
 
+/**
+ * The CSV behind "Download CSV": the whole simulated series, one row per contribution period.
+ *
+ * Units are in the header, since a comment line would break many readers: the period column is
+ * period_week or period_month, and amounts name their currency. Amounts are nominal, with two
+ * decimals and no grouping; year_fraction has six. The no-crash column appears only when the plan
+ * has a crash. Lines end in CRLF (RFC 4180).
+ *
+ * @param {object} result From simulatorDemoView
+ * @returns {{ok:false, error:string}|{ok:true, fileName:string, csv:string, rows:number}}
+ */
+function simulatorCsv(result) {
+  if (!result || !result.ok) return { ok: false, error: "Fix the highlighted value to make a CSV." };
+  const { sim, comparison, params } = result;
+  if (sim.series.length === 0) return { ok: false, error: "The plan has no completed contribution periods." };
+
+  const monthly = params.frequency === "monthly";
+  const perYear = monthly ? 12 : 52;
+  // Not toFixed: it switches to exponents from 1e21, which a 50-year plan at 200%/yr exceeds.
+  const format = new Intl.NumberFormat("en-US", { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const amount = (x) => format.format(x);
+
+  const header = [`period_${monthly ? "month" : "week"}`, "year_fraction", `contributed_${params.currency}`, `ending_balance_nominal_${params.currency}`];
+  if (comparison) header.push(`no_crash_balance_nominal_${params.currency}`);
+  const lines = [header.join(",")];
+  let contributed = 0;
+  sim.series.forEach((balance, i) => {
+    contributed += params.weeklyAmount; // summed as simulateDCA does, so the last row is its total
+    const row = [String(i + 1), ((i + 1) / perYear).toFixed(6), amount(contributed), amount(balance)];
+    if (comparison) row.push(amount(comparison.sim.series[i]));
+    lines.push(row.join(","));
+  });
+  return { ok: true, fileName: "dca-simulator-plan-amounts.csv", csv: lines.join("\r\n") + "\r\n", rows: sim.series.length };
+}
+
 function limitText(param) {
   const lim = param === "shockPct" ? { min: 0, max: -LIMITS.shockPct.min } : LIMITS[param];
   const unit = param === "years" ? " years" : param === "weeklyAmount" ? "" : "%";
@@ -328,7 +386,10 @@ function limitText(param) {
 module.exports = {
   PRESETS,
   presetForm,
+  presetFromHash,
+  presetLink,
   parseSimNumber,
   simulatorDemoView,
-  simulatorImage
+  simulatorImage,
+  simulatorCsv
 };

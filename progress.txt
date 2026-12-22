@@ -148,3 +148,9 @@
 - "Reset assumptions" is a `cx:` button with the defaults from COACH. Edit buttons (`et:`/`em:`/`ed:`) carry the whole plan like `ca:`/`cx:`; the edit session holds a copy of that card's plan.
 - Coach callbacks now accept any whole-month deadline (12 to 600). Before, "Change assumptions" refused cards with a deadline such as 7.5 years.
 - Not tested in a live Telegram chat. #84 (limit buttons say "Turn shock on first") is left as is.
+
+## Simulator CSV and preset links (2026-12-22, closes #105, #107)
+
+- "Download CSV" exports the full series (`simulatorCsv`), one row per contribution period; units and currency are in the column names. Always contains amounts, and says so.
+- "Copy preset link" copies `#preset=base|bull|pain` (`presetLink`, `presetFromHash`). Only the ID and the page's origin and path go in; pages opened from a file link to DEMO_URL.
+- The address drops `#preset=` once the plan is edited or another preset is picked, so it never misdescribes the page.
