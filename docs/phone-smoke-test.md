@@ -20,9 +20,11 @@ Open <https://waltermustang.github.io/dca-shock-bot/>.
 - [ ] Off: Ending balance changes to `$74,380`. The crash marker, the "Same plan without the crash" line and the **Difference the crash made** card disappear.
 - [ ] On: Ending balance returns to `$66,043`, and the card shows `−$8,337`, 11.2% less than without the crash.
 
+**Base** is no longer highlighted, and a note says you changed the plan. That is expected after any edit, even one you undo.
+
 ### 3. Download a private Simulator image
 
-Tap **Download image**. Leave **Show monetary amounts in the image** off, then tap **Download PNG**.
+Scroll below the results and tap **Download image**. Leave **Show monetary amounts in the image** off, then tap **Download PNG**.
 
 - [ ] The switch is off when the preview opens.
 - [ ] You get `dca-simulator-plan-private.png`. Some browsers ask first or open a share sheet.
@@ -47,7 +49,10 @@ The dollar amounts here are expected: this is the fixed public example, not anyo
 
 ## Report
 
-Paste this into your pull request, or a comment on the issue you are working on:
+Fill this in and paste it where it helps:
+
+- **Testing a change or an issue:** in the pull request, or a comment on that issue.
+- **Just trying the demo:** nothing to post if every step passes. If one fails, check the [open issues](https://github.com/WalterMustang/dca-shock-bot/issues) and add your report to a matching one, or open a new issue.
 
 ```text
 Phone smoke test
@@ -69,4 +74,4 @@ Screenshots (optional):
 - Name the real browser and device. Desktop phone emulation is useful, but say "emulated"; it does not count as a Safari or iPhone test.
 - Screenshots are optional. Show only the preset plan, and crop out notifications, other tabs and anything personal.
 
-To check a local change instead, run `npm run demo` and use <http://localhost:8080/>, <http://localhost:8080/#coach> and <http://localhost:8080/#replay> on the same computer. The local server does not accept connections from a phone. Mark step 5 "not tested" there: the local server does not serve the Replay chart file yet, so the chart and its downloads only work on the live site.
+To check a local change instead, run `npm run demo` and use <http://localhost:8080/>, <http://localhost:8080/#coach> and <http://localhost:8080/#replay> on the same computer. The local server does not accept connections from a phone. Mark step 5 "not tested" there: `npm run demo` does not serve the Replay chart file yet, so the chart and its downloads fail.

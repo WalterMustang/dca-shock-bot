@@ -85,7 +85,7 @@ Propose the source first: one broad-market benchmark or fund, with the original 
 
 Acceptance criteria:
 - [ ] Reuse the existing replay engine and format; this is a second example, not a new engine.
-- [ ] Add the approved dataset and a named 2008 example.
+- [ ] Add the approved dataset and a named 2008 example, focused on the 2008 financial crisis.
 - [ ] Show the exact window, the benchmark, the price or total-return convention, and when contributions are applied.
 - [ ] Keep the fixed historical window distinct from a Coach goal deadline, and don't imply FX conversion.
 - [ ] Show total contributed, ending value and peak-to-trough drawdown over the displayed window, labeled historical, not predictive.
