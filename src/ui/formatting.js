@@ -223,11 +223,14 @@ function coachCurrencyCode(curr, CURRENCIES) {
  * the amount is never relabelled, the user is told which currency is selected.
  * @param {string} curr Currency display key
  * @param {{CURRENCIES:object}} deps
+ * @param {boolean} [editing] Editing a card, which keeps its own currency whatever /currency says
  */
-function buildCoachCurrencyNotice(curr, deps) {
+function buildCoachCurrencyNotice(curr, deps, editing = false) {
   const code = coachCurrencyCode(curr, deps.CURRENCIES);
+  const unsupported = `⚠️ Currency symbols and codes aren't supported in DCA Coach v1. `;
+  if (editing) return `${unsupported}This plan is in <b>${code}</b>. Send a plain number. Nothing is converted.`;
   return (
-    `⚠️ Currency symbols and codes aren't supported in DCA Coach v1. ` +
+    unsupported +
     `Amounts are in <b>${code}</b>, your selected currency. ` +
     `Send plain numbers, or use /currency to change it first. Nothing is converted.`
   );
@@ -239,10 +242,13 @@ const COACH_STEP_TEXT = {
   deadline: "In how many <b>years</b> do you need it? For example <code>10</code> or <code>7.5</code>."
 };
 
+const COACH_EDIT_LABEL = { target: "goal", monthly: "monthly amount", deadline: "deadline" };
+
 /**
- * Prompt for one DCA Coach step, echoing earlier answers.
+ * Prompt for one DCA Coach step, echoing earlier answers. When `draft.edit` holds a card's plan
+ * (#88), it asks for that one value and shows the plan being edited instead.
  * @param {"target"|"monthly"|"deadline"} step
- * @param {{target?:number, monthly?:number}} draft Answers so far
+ * @param {{target?:number, monthly?:number, edit?:{input:object, assumptions:object}}} draft Answers so far
  * @param {string} curr Currency display key
  * @param {"format"|"range"|null} error Why the last answer was refused
  * @param {{escHtml:Function, formatMoney:Function, COACH_LIMITS:object}} deps
@@ -255,17 +261,25 @@ function buildCoachPrompt(step, draft, curr, error, deps) {
     ? `${lim.min} to ${lim.max} years`
     : `${formatMoney(lim.min, curr)} to ${formatMoney(lim.max, curr)}`;
 
-  let msg = `🧭 <b>DCA Coach</b> · step ${order.indexOf(step) + 1} of 3\n\n`;
+  const edit = draft && draft.edit;
   // An answer with cents is echoed with cents, not rounded to "$12".
   const answer = (x) => escHtml(Number.isInteger(x) ? formatMoney(x, curr) : formatMoneyCents(x, curr, { CURRENCIES }));
+  let msg = `🧭 <b>DCA Coach</b> · ${edit ? `edit ${COACH_EDIT_LABEL[step]}` : `step ${order.indexOf(step) + 1} of 3`}\n\n`;
+  if (edit) {
+    msg +=
+      `Goal: <b>${answer(edit.input.target)}</b> in <b>${escHtml(formatCoachDuration(edit.input.months))}</b>\n` +
+      `Saving: <b>${answer(edit.input.monthly)}</b>/month\n` +
+      escHtml(`Assumptions: baseline ${edit.assumptions.baselineReturnPct}%/yr, crash at year ${edit.assumptions.crashYear}`) + "\n" +
+      `Only the ${COACH_EDIT_LABEL[step]} changes. This plan's card stays as it is.\n\n`;
+  }
   if (draft && draft.target !== undefined) msg += `Target: <b>${answer(draft.target)}</b>\n`;
   if (draft && draft.monthly !== undefined) msg += `Monthly: <b>${answer(draft.monthly)}</b>\n`;
   if (draft && (draft.target !== undefined || draft.monthly !== undefined)) msg += "\n";
   if (error === "range") msg += `⚠️ That is outside the supported range (${escHtml(range)}).\n\n`;
-  else if (error === "currency") msg += `${buildCoachCurrencyNotice(curr, { CURRENCIES })}\n\n`;
+  else if (error === "currency") msg += `${buildCoachCurrencyNotice(curr, { CURRENCIES }, Boolean(edit))}\n\n`;
   else if (error === "format") msg += "⚠️ Please send a plain number, like 50000.\n\n";
   msg += COACH_STEP_TEXT[step];
-  msg += `\n<i>Supported: ${escHtml(range)}. Amounts are in ${coachCurrencyCode(curr, CURRENCIES)} (your /currency setting); nothing is converted.</i>`;
+  msg += `\n<i>Supported: ${escHtml(range)}. Amounts are in ${coachCurrencyCode(curr, CURRENCIES)} (${edit ? "this plan's currency" : "your /currency setting"}); nothing is converted.</i>`;
   return msg;
 }
 
@@ -289,18 +303,90 @@ function coachCentsMode(plan) {
 }
 
 /**
+ * True when a card with changed assumptions shows cents: either plan needs them, or whole units
+ * would hide a change. The comparison and the plan below it both use this, so they agree.
+ * @param {object} comparison Result of compareCoachAssumptions
+ */
+function coachComparisonCentsMode({ original, adjusted, affected }) {
+  return coachCentsMode(original) || coachCentsMode(adjusted) ||
+    affected.some(({ before, after, gapChange }) =>
+      Boolean(gapChange) && Math.round(before.finalValue) === Math.round(after.finalValue));
+}
+
+/** "$1,946 short", "$600 above goal". */
+function coachGapText(o, target, money) {
+  if (o.reached) return `${money(Math.max(0, o.finalValue - target))} above goal`;
+  return `${o.shortfall < 0.005 ? "less than one cent" : money(o.shortfall)} short`;
+}
+
+/**
+ * Original vs adjusted projections, for the scenarios that changed assumptions affect (#86).
+ * @param {object|null} comparison Result of compareCoachAssumptions
+ * @param {string} curr Currency display key
+ * @param {{escHtml:Function, formatMoney:Function, CURRENCIES:object}} deps
+ * @returns {string} HTML block, or "" when nothing was changed
+ */
+function buildCoachComparison(comparison, curr, deps) {
+  if (!comparison) return "";
+  const { escHtml, formatMoney, CURRENCIES } = deps;
+  const { original, adjusted, affected } = comparison;
+  const { target } = adjusted.input;
+  const from = original.assumptions;
+  const to = adjusted.assumptions;
+
+  const centsMode = coachComparisonCentsMode(comparison);
+  const money = (x) => escHtml(centsMode ? formatMoneyCents(x, curr, { CURRENCIES }) : formatMoney(x, curr));
+  // Subtract the balances as displayed, so the numbers on the card add up.
+  const shown = (x) => centsMode ? Math.round(x * 100) / 100 : Math.round(x);
+  const change = (before, after) => {
+    if (before === after) return "none";
+    const diff = shown(before) - shown(after);
+    if (diff === 0) return `less than one cent ${after > before ? "smaller" : "larger"}`;
+    return `${diff < 0 ? "−" : "+"}${money(Math.abs(diff))}`;
+  };
+  const step = (before, after, unit) => before === after ? unit(before) : `${unit(before)} → ${unit(after)}`;
+  const returns = step(from.baselineReturnPct, to.baselineReturnPct, (n) => `${n}%/yr`);
+  const crashYears = step(from.crashYear, to.crashYear, (n) => `year ${n}`);
+  const names = {
+    baseline: `<b>Baseline</b> (${escHtml(returns)})`,
+    crash: `<b>Baseline + crash</b> (${escHtml(`${returns}, crash at ${crashYears}`)})`
+  };
+
+  let msg = `🔁 <b>Original vs adjusted assumptions</b> (same goal, saving and deadline)\n`;
+  for (const { key, before, after, gapChange } of affected) {
+    const side = (o) => o.status === "outside" ? "not run" : `${money(o.finalValue)} (${coachGapText(o, target, money)})`;
+    msg += `${names[key]}\n`;
+    if (before.status === "outside" && after.status === "outside") {
+      msg += `   Not run in either: the crash falls after your deadline.\n`;
+      continue;
+    }
+    msg += `   Original: ${side(before)}\n   Adjusted: ${side(after)}\n`;
+    msg += gapChange === null
+      ? `   Gap change: not available; a crash after your deadline is not run.\n`
+      : `   Gap change: <b>${change(before.finalValue, after.finalValue)}</b>\n`;
+  }
+  msg += affected.some(({ key }) => key === "baseline")
+    ? `Not affected: Lower return.\n`
+    : `Not affected: Baseline (no crash) and Lower return.\n`;
+  msg += `<i>`;
+  if (affected.some(({ gapChange }) => gapChange !== null)) msg += `Gap = goal minus balance; a minus change is better. `;
+  msg += `Illustrative, not predictions.</i>\n\n`;
+  return msg;
+}
+
+/**
  * DCA Coach result message: three illustrative scenarios and, if the baseline
  * falls short, two ways to close the gap.
  * @param {object} plan Result of planCoach
  * @param {string} curr Currency display key
  * @param {{escHtml:Function, formatMoney:Function, LIMITS:object}} deps
+ * @param {boolean} [centsMode] Show cents; by default the plan decides
  */
-function buildCoachMessage(plan, curr, deps) {
+function buildCoachMessage(plan, curr, deps, centsMode = coachCentsMode(plan)) {
   const { escHtml, formatMoney, LIMITS, CURRENCIES } = deps;
   const { target, monthly, months } = plan.input;
   const a = plan.assumptions;
 
-  const centsMode = coachCentsMode(plan);
   const money = (x) => escHtml(centsMode ? formatMoneyCents(x, curr, { CURRENCIES }) : formatMoney(x, curr));
   // The suggested top-up is found to the cent, so it keeps its cents even when
   // the rest of the message shows whole units.
@@ -312,10 +398,7 @@ function buildCoachMessage(plan, curr, deps) {
     const icon = o.reached ? "✅" : "⚠️";
     const share = Math.floor((o.finalValue / target) * 100);
     const shareText = share < 1 && o.finalValue > 0 ? "under 1%" : `${share}%`;
-    const missBy = o.shortfall < 0.005 ? "less than one cent" : money(o.shortfall);
-    const gap = o.reached
-      ? `${money(Math.max(0, o.finalValue - target))} above goal`
-      : `${missBy} short (${shareText} of goal)`;
+    const gap = coachGapText(o, target, money) + (o.reached ? "" : ` (${shareText} of goal)`);
     return `${icon} <b>${label}</b> (${escHtml(assumption)})\n   ${money(o.finalValue)} · ${gap}\n`;
   };
 
@@ -379,6 +462,8 @@ module.exports = {
   coachCentsMode,
   buildCoachCurrencyNotice,
   buildCoachPrompt,
+  coachComparisonCentsMode,
+  buildCoachComparison,
   buildCoachMessage,
   formatMixMessage,
   buildMixControlsKeyboard,

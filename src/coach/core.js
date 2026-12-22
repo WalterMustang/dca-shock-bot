@@ -41,6 +41,39 @@ function planCoach(input, assumptions = {}) {
   return simulation.planCoach(input, { simulateDCA, COACH: { ...COACH, ...assumptions }, LIMITS });
 }
 
+/** The assumptions a Coach plan starts from, for the two that a card can change. */
+function coachDefaultAssumptions() {
+  return { baselineReturnPct: COACH.baselineReturnPct, crashYear: COACH.crashYear };
+}
+
+/**
+ * One plan under the default and the changed assumptions (#86). Both sides use the same input, so
+ * only the assumptions differ. Returns null when the assumptions are the defaults.
+ *
+ * `affected` lists the scenarios whose assumptions changed. `gapChange` is the change in
+ * (goal - balance): negative means closer to, or further above, the goal. It is null when a side
+ * was not run, because its crash falls after the deadline.
+ *
+ * @param {{target:number, monthly:number, months:number}} input
+ * @param {{baselineReturnPct:number, crashYear:number}} assumptions
+ */
+function compareCoachAssumptions(input, assumptions) {
+  const defaults = coachDefaultAssumptions();
+  const returnChanged = assumptions.baselineReturnPct !== defaults.baselineReturnPct;
+  if (!returnChanged && assumptions.crashYear === defaults.crashYear) return null;
+
+  const original = planCoach(input, defaults);
+  const adjusted = planCoach(input, assumptions);
+  // The crash scenario starts from the baseline return, so both changes affect it.
+  const affected = (returnChanged ? ["baseline", "crash"] : ["crash"]).map((key) => {
+    const before = original[key];
+    const after = adjusted[key];
+    const ran = before.status !== "outside" && after.status !== "outside";
+    return { key, before, after, gapChange: ran ? before.finalValue - after.finalValue : null };
+  });
+  return { original, adjusted, affected };
+}
+
 /** Validate one Coach answer exactly as the bot does. */
 function parseCoachField(field, text) {
   return parsing.parseCoachField(field, text, { COACH_LIMITS, CURRENCIES });
@@ -196,6 +229,8 @@ module.exports = {
   clampParams,
   simulateDCA,
   planCoach,
+  coachDefaultAssumptions,
+  compareCoachAssumptions,
   parseCoachField,
   normalizeDemoAmount,
   coachDemoView

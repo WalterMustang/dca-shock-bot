@@ -149,13 +149,22 @@ After getting a Coach result in a private chat, tap **⚙️ Change assumptions*
 
 For example, on the CHF demo result above, tap **Return +1%**, then **Crash 1 yr later** on the updated card. The header shows an 8% annual baseline and a 30% crash in year 4. The crash size and 4% lower-return scenario stay fixed. These are illustrative scenarios, not predictions.
 
+When an assumption differs from its default, the card also shows:
+
+- **Original vs adjusted assumptions**: the projected balance and the change in the gap to your goal, for each scenario the change affects. Both sides use the same goal, monthly amount and deadline. Moving only the crash year affects only the crash scenario. A crash after your deadline is shown as "not run", without a balance or difference.
+- **↩️ Reset assumptions**: goes back to the default return and crash year for that card's plan.
+
+### Edit one input
+
+Tap **✏️ Goal**, **✏️ Monthly amount** or **✏️ Deadline** below a result and send only that value. Coach replies with a new card that keeps the other two inputs, the currency and the assumptions of the card you tapped, even if it is an older one. The original card stays as it was, and **Cancel** changes nothing.
+
 ### Good to know
 
 - **Private chats only.** In a group, Coach replies that it works in private chat only.
 - **No AI and no model API key.** Coach is plain arithmetic on the bot's own simulator. It calls no AI model or other external service, and the only secret a self-hosted bot needs is `BOT_TOKEN`.
 - **Plain numbers only.** Target: 1 to 1,000,000,000,000. Monthly amount: 0 to 1,000,000. Years: 1 to 50 (decimals such as `7.5` work). Out-of-range values are rejected, not changed. Currency symbols or codes (`$`, `CHF`, `eur`) are rejected too; use `/currency` first.
 - **Simple model.** Fixed monthly contributions from a zero balance, in nominal values: no inflation, fees or taxes.
-- **No saved plans.** Coach does not keep a plan after it replies. A half-finished guided plan lives in memory only, expires after 5 minutes without an answer, and is lost if the bot restarts.
+- **No saved plans.** Coach does not keep a plan after it replies. A half-finished guided plan or edit lives in memory only, expires after 5 minutes without an answer, and is lost if the bot restarts.
 
 ## Self-host it
 
