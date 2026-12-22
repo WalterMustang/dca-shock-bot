@@ -1260,13 +1260,13 @@ function coachEditRows(input, assumptions, curr) {
  * buttons to change it again. "Reset assumptions" shows only when something differs (#87).
  */
 function buildCoachAssumptionsCard(input, assumptions, curr) {
-  const plan = planCoach(input, assumptions);
   const comparison = coachCore.compareCoachAssumptions(input, assumptions);
+  const plan = comparison ? comparison.adjusted : planCoach(input, assumptions);
   const msg =
     `⚙️ <b>${comparison ? "Changed" : "Default"} assumptions</b>: baseline ${assumptions.baselineReturnPct}%/yr, ` +
     `${COACH.crashPct}% crash at year ${assumptions.crashYear}. Illustrative, not predictions.\n\n` +
     formattingModule.buildCoachComparison(comparison, curr, { escHtml, formatMoney, CURRENCIES }) +
-    buildCoachMessage(plan, curr);
+    buildCoachMessage(plan, curr, comparison ? { centsMode: formattingModule.coachComparisonCentsMode(comparison) } : {});
   // At a limit the button does nothing, instead of resending the same card.
   const button = (label, changed) => {
     const next = { ...assumptions, ...changed };
@@ -1293,8 +1293,8 @@ function buildCoachAssumptionsCard(input, assumptions, curr) {
   return { plan, msg, kb: Markup.inlineKeyboard(rows) };
 }
 
-function buildCoachMessage(plan, curr) {
-  return formattingModule.buildCoachMessage(plan, curr, { escHtml, formatMoney, LIMITS, CURRENCIES });
+function buildCoachMessage(plan, curr, { centsMode } = {}) {
+  return formattingModule.buildCoachMessage(plan, curr, { escHtml, formatMoney, LIMITS, CURRENCIES }, centsMode);
 }
 
 function buildCoachPrompt(step, draft, curr, error) {
@@ -1811,6 +1811,11 @@ bot.action("coach:new", async (ctx) => {
   await startCoach(ctx, userId);
 });
 
+/** Telegram refuses an edit that changes nothing, for example after a second tap on the same button. */
+function isNotModifiedError(err) {
+  return /message is not modified/i.test(errorText(err));
+}
+
 // "ca:" sends a new card from a result, so the result stays as it was; "cx:" edits that card.
 bot.action(COACH_ASSUMPTION_PATTERN, async (ctx) => {
   const userId = ctx.from?.id;
@@ -1832,7 +1837,8 @@ bot.action(COACH_ASSUMPTION_PATTERN, async (ctx) => {
     try {
       await ctx.editMessageText(msg, options);
       return;
-    } catch {
+    } catch (err) {
+      if (isNotModifiedError(err)) return; // The card already shows this.
       // The card is too old to edit: send it instead.
     }
   }
@@ -2401,6 +2407,7 @@ module.exports = {
   buildCoachAssumptionsCard,
   parseCoachEditCallback,
   buildCoachResultCard,
+  isNotModifiedError,
   beginCoachEdit,
   COACH_CANCEL_PATTERN,
   planCoach,

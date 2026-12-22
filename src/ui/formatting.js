@@ -283,9 +283,6 @@ function buildCoachPrompt(step, draft, curr, error, deps) {
   return msg;
 }
 
-// Whole units hide a difference below this, so cents are shown.
-const COACH_CENTS_GAP = 100;
-
 /**
  * True when a Coach result shows cents. Whole units hide small differences
  * ("$12.57" vs a "$13" goal), so cents are shown for a fractional target or
@@ -295,6 +292,7 @@ const COACH_CENTS_GAP = 100;
  * @param {object} plan Result of planCoach
  */
 function coachCentsMode(plan) {
+  const COACH_CENTS_GAP = 100;
   const { target, monthly } = plan.input;
   const scenarios = [plan.baseline, plan.lowerReturn, ...(plan.crash.status === "ok" ? [plan.crash] : [])];
   return !Number.isInteger(target) || !Number.isInteger(monthly) ||
@@ -302,6 +300,17 @@ function coachCentsMode(plan) {
       const gap = Math.abs(o.finalValue - target);
       return gap > 0 && gap < COACH_CENTS_GAP;
     });
+}
+
+/**
+ * True when a card with changed assumptions shows cents: either plan needs them, or whole units
+ * would hide a change. The comparison and the plan below it both use this, so they agree.
+ * @param {object} comparison Result of compareCoachAssumptions
+ */
+function coachComparisonCentsMode({ original, adjusted, affected }) {
+  return coachCentsMode(original) || coachCentsMode(adjusted) ||
+    affected.some(({ before, after, gapChange }) =>
+      Boolean(gapChange) && Math.round(before.finalValue) === Math.round(after.finalValue));
 }
 
 /** "$1,946 short", "$600 above goal". */
@@ -325,15 +334,15 @@ function buildCoachComparison(comparison, curr, deps) {
   const from = original.assumptions;
   const to = adjusted.assumptions;
 
-  const centsMode = coachCentsMode(original) || coachCentsMode(adjusted) ||
-    affected.some(({ gapChange }) => gapChange !== null && gapChange !== 0 && Math.abs(gapChange) < COACH_CENTS_GAP);
+  const centsMode = coachComparisonCentsMode(comparison);
   const money = (x) => escHtml(centsMode ? formatMoneyCents(x, curr, { CURRENCIES }) : formatMoney(x, curr));
   // Subtract the balances as displayed, so the numbers on the card add up.
   const shown = (x) => centsMode ? Math.round(x * 100) / 100 : Math.round(x);
   const change = (before, after) => {
     if (before === after) return "none";
     const diff = shown(before) - shown(after);
-    return diff === 0 ? "less than one cent" : `${diff < 0 ? "−" : "+"}${money(Math.abs(diff))}`;
+    if (diff === 0) return `less than one cent ${after > before ? "smaller" : "larger"}`;
+    return `${diff < 0 ? "−" : "+"}${money(Math.abs(diff))}`;
   };
   const step = (before, after, unit) => before === after ? unit(before) : `${unit(before)} → ${unit(after)}`;
   const returns = step(from.baselineReturnPct, to.baselineReturnPct, (n) => `${n}%/yr`);
@@ -371,13 +380,13 @@ function buildCoachComparison(comparison, curr, deps) {
  * @param {object} plan Result of planCoach
  * @param {string} curr Currency display key
  * @param {{escHtml:Function, formatMoney:Function, LIMITS:object}} deps
+ * @param {boolean} [centsMode] Show cents; by default the plan decides
  */
-function buildCoachMessage(plan, curr, deps) {
+function buildCoachMessage(plan, curr, deps, centsMode = coachCentsMode(plan)) {
   const { escHtml, formatMoney, LIMITS, CURRENCIES } = deps;
   const { target, monthly, months } = plan.input;
   const a = plan.assumptions;
 
-  const centsMode = coachCentsMode(plan);
   const money = (x) => escHtml(centsMode ? formatMoneyCents(x, curr, { CURRENCIES }) : formatMoney(x, curr));
   // The suggested top-up is found to the cent, so it keeps its cents even when
   // the rest of the message shows whole units.
@@ -453,6 +462,7 @@ module.exports = {
   coachCentsMode,
   buildCoachCurrencyNotice,
   buildCoachPrompt,
+  coachComparisonCentsMode,
   buildCoachComparison,
   buildCoachMessage,
   formatMixMessage,

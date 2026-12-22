@@ -55,6 +55,7 @@ const {
   buildCoachAssumptionsCard,
   parseCoachEditCallback,
   buildCoachResultCard,
+  isNotModifiedError,
   beginCoachEdit,
   COACH_ASSUMPTION_LIMITS,
   mixRunParams,
@@ -1890,7 +1891,7 @@ test("coach comparison: a crash outside the deadline is not run, with no balance
   // Outside on both sides: the crash has no numbers, the baseline still does.
   const both = comparisonText(buildCoachAssumptionsCard(short, { baselineReturnPct: 8, crashYear: 4 }, "usd"));
   const [baseline, crash] = both.split("Baseline + crash");
-  assert(baseline.includes("Gap change: −$25.68"), both);
+  assert(baseline.includes("Gap change: −$26"), both);
   assert(crash.includes("Not run in either") && !crash.includes("Original:") && !crash.includes("Gap change") && !crash.includes("$"), both);
 });
 
@@ -1900,7 +1901,27 @@ test("coach comparison: crossing the goal, zero contributions and tiny differenc
   const zero = comparisonText(buildCoachAssumptionsCard({ target: 55000, monthly: 0, months: 120 }, { baselineReturnPct: 9, crashYear: 3 }, "usd"));
   assert.strictEqual((zero.match(/Gap change: none/g) || []).length, 2, zero);
   const tiny = comparisonText(buildCoachAssumptionsCard({ target: 55000, monthly: 0.01, months: 12 }, { baselineReturnPct: 6, crashYear: 3 }, "usd"));
-  assert(tiny.includes("Gap change: less than one cent"), tiny);
+  assert(tiny.includes("Gap change: less than one cent larger"), tiny);
+});
+
+test("coach comparison: the comparison and the plan below it show the same balances (#86)", () => {
+  for (const [input, assumptions, cents] of [
+    [{ target: 5000, monthly: 100, months: 24 }, { baselineReturnPct: 8, crashYear: 3 }, false],
+    [{ target: 60000, monthly: 1, months: 12 }, { baselineReturnPct: 6, crashYear: 1 }, true], // whole units hide the change
+    [{ target: 51700, monthly: 300, months: 120 }, { baselineReturnPct: 9, crashYear: 3 }, true] // the original is near the goal
+  ]) {
+    const card = buildCoachAssumptionsCard(input, assumptions, "usd");
+    const text = coachText(card.msg);
+    const adjusted = /Adjusted: (\S+) \(/.exec(text)[1];
+    assert.strictEqual(adjusted.includes("."), cents, text);
+    assert(text.slice(text.indexOf("🧭 DCA Coach")).includes(`   ${adjusted} · `), text);
+  }
+});
+
+test("coach: a repeated tap on an unchanged card is told apart from a card that can't be edited", () => {
+  assert.strictEqual(isNotModifiedError(new Error("400: Bad Request: message is not modified: specified new message content is the same")), true);
+  assert.strictEqual(isNotModifiedError(new Error("400: Bad Request: message can't be edited")), false);
+  assert.strictEqual(isNotModifiedError(undefined), false);
 });
 
 test("coach reset: shown only when an assumption differs, and restores the defaults of its own card (#87)", () => {
