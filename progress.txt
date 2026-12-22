@@ -141,3 +141,10 @@
 - Simulator is now the default tab (clean URL); order is Simulator, Coach, Replay; #simulator, #coach and #replay deep links and arrow/Home/End keys work. README "Try DCA Coach" points to #coach.
 - "Download image" in the Simulator: preview, then PNG or SVG, built in the browser from the plan on screen (src/sim/image.js, demo/export.js shared with Replay). Private by default (indexed, no amounts anywhere in text or file); monetary amounts (totals rounded to whole currency units) are an explicit opt-in that resets each time the preview opens. No-crash line only when the crash is on.
 - CSP img-src gained blob: for the preview. Shared SVG helpers moved to src/ui/svg.js; the Replay SVG is byte-identical.
+
+## Coach comparison, reset and one-input edits (2026-12-22, closes #86, #87, #88)
+
+- Changed-assumption cards show original vs adjusted projections per affected scenario (`compareCoachAssumptions`, `buildCoachComparison`). Both sides use the card's current inputs. A crash after the deadline is "not run", never a zero.
+- "Reset assumptions" is a `cx:` button with the defaults from COACH. Edit buttons (`et:`/`em:`/`ed:`) carry the whole plan like `ca:`/`cx:`; the edit session holds a copy of that card's plan.
+- Coach callbacks now accept any whole-month deadline (12 to 600). Before, "Change assumptions" refused cards with a deadline such as 7.5 years.
+- Not tested in a live Telegram chat. #84 (limit buttons say "Turn shock on first") is left as is.

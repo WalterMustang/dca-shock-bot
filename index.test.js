@@ -53,6 +53,9 @@ const {
   coachAssumptionCallback,
   parseCoachAssumptionCallback,
   buildCoachAssumptionsCard,
+  parseCoachEditCallback,
+  buildCoachResultCard,
+  beginCoachEdit,
   COACH_ASSUMPTION_LIMITS,
   mixRunParams,
   SIM_CALLBACK_PATTERN,
@@ -1769,12 +1772,13 @@ test("coach: Change assumptions reruns the plan of the card whose button was tap
 
   // Each change button carries this card's plan with one assumption changed.
   const next = actions(card.kb).filter((data) => data.startsWith("cx:")).map(parseCoachAssumptionCallback);
-  assert.deepStrictEqual(next.map((n) => [n.input, n.curr]), Array(4).fill([first, "eur"]));
+  assert.deepStrictEqual(next.map((n) => [n.input, n.curr]), Array(5).fill([first, "eur"]));
   assert.deepStrictEqual(next.map((n) => n.assumptions), [
     { baselineReturnPct: 8, crashYear: 3 },
     { baselineReturnPct: 10, crashYear: 3 },
     { baselineReturnPct: 9, crashYear: 2 },
-    { baselineReturnPct: 9, crashYear: 4 }
+    { baselineReturnPct: 9, crashYear: 4 },
+    { baselineReturnPct: COACH.baselineReturnPct, crashYear: COACH.crashYear } // Reset assumptions
   ]);
 
   // A crash after the deadline is explained, not moved earlier.
@@ -1799,7 +1803,8 @@ test("coach: assumption callbacks fit 64 bytes and forged values are refused", (
     "ca:60000:300:120:3:3:usd", // return below the lower-return scenario
     "ca:60000:300:120:16:3:usd", // return above the maximum
     "ca:60000:300:120:7:0:usd", // crash before year 1
-    "ca:60000:300:121:7:3:usd", // a deadline that is not whole years
+    "ca:60000:300:11:7:3:usd", // a deadline below one year
+    "ca:60000:300:601:7:3:usd", // a deadline above 50 years
     "ca:0:300:120:7:3:usd", // target below the minimum
     "ca:60000:300:120:7:3:gbp", // unknown currency
     "ca:60000:300:120:7:3:__proto__",
@@ -1808,6 +1813,266 @@ test("coach: assumption callbacks fit 64 bytes and forged values are refused", (
   ]) {
     assert.strictEqual(parseCoachAssumptionCallback(forged), null, forged);
   }
+});
+
+const coachActions = (card) => card.kb.reply_markup.inline_keyboard.flat();
+const coachButton = (card, label) => (coachActions(card).find((b) => b.text === label) || {}).callback_data;
+/** The "Original vs adjusted assumptions" block of a card, without the plan below it. */
+const comparisonText = (card) => {
+  const text = coachText(card.msg);
+  const start = text.indexOf("🔁 Original vs adjusted assumptions");
+  return start < 0 ? null : text.slice(start, text.indexOf("🧭 DCA Coach"));
+};
+
+test("coach comparison: a return change compares the baseline and the crash scenario like for like (#86)", () => {
+  const input = { target: 60000, monthly: 300, months: 120 };
+  const text = comparisonText(buildCoachAssumptionsCard(input, { baselineReturnPct: 9, crashYear: 3 }, "eur"));
+  const shock = { pct: COACH.crashPct, year: 3 };
+  const values = [
+    [coachSim(300, 120, 7).finalValue, coachSim(300, 120, 9).finalValue],
+    [coachSim(300, 120, 7, shock).finalValue, coachSim(300, 120, 9, shock).finalValue]
+  ];
+  const [baseline, crash] = text.split("Baseline + crash");
+  [baseline, crash].forEach((block, i) => {
+    const [before, after] = values[i];
+    assert(block.includes(`Original: ${formatMoney(before, "eur")} (${formatMoney(60000 - before, "eur")} short)`), text);
+    assert(block.includes(`Adjusted: ${formatMoney(after, "eur")} (${formatMoney(60000 - after, "eur")} short)`), text);
+    assert(block.includes(`Gap change: −${formatMoney(Math.round(after) - Math.round(before), "eur")}`), text);
+  });
+  assert(baseline.includes("Baseline (7%/yr → 9%/yr)"), text);
+  assert(crash.includes("(7%/yr → 9%/yr, crash at year 3)"), text);
+  assert(text.includes("Not affected: Lower return.") && text.includes("Illustrative"), text);
+  assert(!text.includes("$"), text);
+
+  // A lower return widens the gap.
+  const lower = comparisonText(buildCoachAssumptionsCard(input, { baselineReturnPct: 6, crashYear: 3 }, "eur"));
+  assert(lower.includes("Gap change: +€") && !lower.includes("−"), lower);
+});
+
+test("coach comparison: a crash-year-only change on an older card leaves the baseline out (#86)", () => {
+  const older = { target: 60000, monthly: 300, months: 120 };
+  const newer = { target: 9000, monthly: 50, months: 60 };
+  const later = coachButton(buildCoachAssumptionsCard(older, { baselineReturnPct: 7, crashYear: 4 }, "chf"), "Crash 1 yr later");
+  buildCoachAssumptionsCard(newer, { baselineReturnPct: 12, crashYear: 1 }, "usd");
+
+  const tapped = parseCoachAssumptionCallback(later);
+  const card = buildCoachAssumptionsCard(tapped.input, tapped.assumptions, tapped.curr);
+  const text = comparisonText(card);
+  const before = coachSim(300, 120, 7, { pct: COACH.crashPct, year: 3 }).finalValue;
+  const after = coachSim(300, 120, 7, { pct: COACH.crashPct, year: 5 }).finalValue;
+  assert(text.includes("Baseline + crash (7%/yr, crash at year 3 → year 5)"), text);
+  assert(text.includes(`Original: ${formatMoney(before, "chf")}`) && text.includes(`Adjusted: ${formatMoney(after, "chf")}`), text);
+  assert(text.includes(`Gap change: +${formatMoney(Math.round(before) - Math.round(after), "chf")}`), text);
+  assert(!text.includes("Baseline (7%"), text);
+  assert(text.includes("Not affected: Baseline (no crash) and Lower return."), text);
+  assert.strictEqual(card.plan.baseline.finalValue, planCoach(older).baseline.finalValue);
+  assert.strictEqual((text.match(/Gap change/g) || []).length, 1);
+});
+
+test("coach comparison: a crash outside the deadline is not run, with no balance or difference (#86)", () => {
+  const noNumbers = (line) => assert(!/\d/.test(line.replace(/year \d+/g, "")), line);
+  const lineOf = (text, label) => text.split("\n").find((l) => l.trim().startsWith(label));
+
+  // Moved past the deadline.
+  const input = { target: 60000, monthly: 300, months: 120 };
+  const moved = comparisonText(buildCoachAssumptionsCard(input, { baselineReturnPct: 7, crashYear: 11 }, "usd"));
+  assert(lineOf(moved, "Original:").includes("$45,821"), moved);
+  assert.strictEqual(lineOf(moved, "Adjusted:").trim(), "Adjusted: not run");
+  assert(moved.includes("Gap change: not available"), moved);
+  noNumbers(lineOf(moved, "Gap change:"));
+
+  // Moved inside a two-year deadline.
+  const short = { target: 5000, monthly: 100, months: 24 };
+  const inside = comparisonText(buildCoachAssumptionsCard(short, { baselineReturnPct: 7, crashYear: 2 }, "usd"));
+  assert.strictEqual(lineOf(inside, "Original:").trim(), "Original: not run");
+  assert(/Adjusted: \$[\d,]+/.test(inside) && inside.includes("Gap change: not available"), inside);
+
+  // Outside on both sides: the crash has no numbers, the baseline still does.
+  const both = comparisonText(buildCoachAssumptionsCard(short, { baselineReturnPct: 8, crashYear: 4 }, "usd"));
+  const [baseline, crash] = both.split("Baseline + crash");
+  assert(baseline.includes("Gap change: −$25.68"), both);
+  assert(crash.includes("Not run in either") && !crash.includes("Original:") && !crash.includes("Gap change") && !crash.includes("$"), both);
+});
+
+test("coach comparison: crossing the goal, zero contributions and tiny differences are worded plainly (#86)", () => {
+  const crossed = comparisonText(buildCoachAssumptionsCard({ target: 55000, monthly: 300, months: 120 }, { baselineReturnPct: 9, crashYear: 3 }, "usd"));
+  assert(/Original: \$51,606 \(\$3,394 short\)\n\s+Adjusted: \$57,326 \(\$2,326 above goal\)\n\s+Gap change: −\$5,720/.test(crossed), crossed);
+  const zero = comparisonText(buildCoachAssumptionsCard({ target: 55000, monthly: 0, months: 120 }, { baselineReturnPct: 9, crashYear: 3 }, "usd"));
+  assert.strictEqual((zero.match(/Gap change: none/g) || []).length, 2, zero);
+  const tiny = comparisonText(buildCoachAssumptionsCard({ target: 55000, monthly: 0.01, months: 12 }, { baselineReturnPct: 6, crashYear: 3 }, "usd"));
+  assert(tiny.includes("Gap change: less than one cent"), tiny);
+});
+
+test("coach reset: shown only when an assumption differs, and restores the defaults of its own card (#87)", () => {
+  const older = { target: 12345.67, monthly: 89.5, months: 90 };
+  const newer = { target: 60000, monthly: 300, months: 120 };
+  const defaults = { baselineReturnPct: COACH.baselineReturnPct, crashYear: COACH.crashYear };
+  const label = "↩️ Reset assumptions";
+
+  const olderCard = buildCoachAssumptionsCard(older, { baselineReturnPct: 10, crashYear: 6 }, "chf");
+  const newerCard = buildCoachAssumptionsCard(newer, { baselineReturnPct: 5, crashYear: 3 }, "eur");
+  const newerBefore = JSON.stringify([newerCard.msg, coachActions(newerCard)]);
+
+  const tapped = parseCoachAssumptionCallback(coachButton(olderCard, label));
+  assert.deepStrictEqual(tapped, { mode: "cx", input: older, assumptions: defaults, curr: "chf" });
+  const reset = buildCoachAssumptionsCard(tapped.input, tapped.assumptions, tapped.curr);
+  assert.deepStrictEqual(reset.plan, planCoach(older));
+  assert(coachText(reset.msg).startsWith("⚙️ Default assumptions"), reset.msg);
+  assert.strictEqual(comparisonText(reset), null);
+  assert(reset.msg.includes("CHF 12,345.67") && reset.msg.includes("7 years 6 months"), reset.msg);
+
+  // The other card still carries its own plan and assumptions.
+  assert.strictEqual(JSON.stringify([newerCard.msg, coachActions(newerCard)]), newerBefore);
+  assert.deepStrictEqual(parseCoachAssumptionCallback(coachButton(newerCard, label)).input, newer);
+
+  assert.strictEqual(coachButton(reset, label), undefined);
+  for (const changed of [{ baselineReturnPct: 8 }, { crashYear: 4 }]) {
+    assert(coachButton(buildCoachAssumptionsCard(newer, { ...defaults, ...changed }, "usd"), label), JSON.stringify(changed));
+  }
+  assert.strictEqual(coachButton({ kb: coachResultKeyboard(newer, "usd") }, label), undefined);
+});
+
+test("coach edit: each input changes alone and keeps the card's other inputs, currency and assumptions (#88)", () => {
+  const userId = 910020;
+  const older = { target: 60000, monthly: 300, months: 90 };
+  const assumptions = { baselineReturnPct: 9, crashYear: 5 };
+  const olderCard = buildCoachAssumptionsCard(older, assumptions, "chf");
+  try {
+    for (const [label, field, answer, expected] of [
+      ["✏️ Goal", "target", "50000.50", { ...older, target: 50000.5 }],
+      ["✏️ Monthly amount", "monthly", "450", { ...older, monthly: 450 }],
+      ["✏️ Deadline", "deadline", "7.25 years", { ...older, months: 87 }]
+    ]) {
+      // A newer guided plan is in progress, in another currency.
+      userState.set(userId, { currency: "eur" });
+      beginCoachSession(userId);
+      advanceCoachSession(userId, "999");
+
+      const tapped = parseCoachEditCallback(coachButton(olderCard, label));
+      assert.deepStrictEqual(tapped, { field, input: older, assumptions, curr: "chf" });
+      const session = beginCoachEdit(userId, tapped);
+      const prompt = coachText(buildCoachPrompt(session.step, session, session.currency, null, coachPromptDeps));
+      assert(prompt.includes("Goal: CHF 60,000 in 7 years 6 months") && prompt.includes("Saving: CHF 300/month"), prompt);
+      assert(prompt.includes("baseline 9%/yr, crash at year 5") && !prompt.includes("€") && !prompt.includes("step "), prompt);
+
+      const done = advanceCoachSession(userId, answer);
+      assert.deepStrictEqual(done, { kind: "result", input: expected, currency: "chf", assumptions });
+      assert.strictEqual(userState.get(userId).coach, undefined);
+      assert.strictEqual(userState.get(userId).currency, "eur", "the /currency preference is untouched");
+
+      // Both sides of the comparison use the edited inputs, never the old goal or deadline.
+      const card = buildCoachResultCard(done.input, done.currency, done.assumptions);
+      assert.deepStrictEqual(card.plan, planCoach(expected, assumptions));
+      const original = planCoach(expected).baseline.finalValue;
+      const text = comparisonText(card);
+      assert(text.includes(`Original: CHF ${original.toLocaleString(undefined, { maximumFractionDigits: 0 })}`) ||
+        text.includes(`Original: CHF ${original.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`), text);
+      // Every button on the new card works, including with a deadline that is not whole years.
+      for (const { text: name, callback_data: data } of coachActions(card)) {
+        if (/^c[ax]:/.test(data)) assert(parseCoachAssumptionCallback(data), `${name}: ${data}`);
+        if (/^e[tmd]:/.test(data)) assert.deepStrictEqual(parseCoachEditCallback(data).input, expected);
+      }
+    }
+  } finally {
+    userState.delete(userId);
+  }
+
+  // From a plain result the assumptions stay the defaults: a plain result, with no comparison.
+  const plain = parseCoachEditCallback(coachButton({ kb: coachResultKeyboard(older, "usd") }, "✏️ Goal"));
+  const plainCard = buildCoachResultCard({ ...plain.input, target: 40000 }, plain.curr, plain.assumptions);
+  assert.strictEqual(comparisonText(plainCard), null);
+  assert.strictEqual(plainCard.msg, buildCoachMessage(planCoach({ ...older, target: 40000 }), "usd", coachMsgDeps));
+});
+
+test("coach edit: an invalid answer asks again, and cancel or expiry leaves the plan alone (#88)", () => {
+  const userId = 910021;
+  const card = buildCoachAssumptionsCard({ target: 60000, monthly: 300, months: 120 }, { baselineReturnPct: 8, crashYear: 3 }, "eur");
+  const before = JSON.stringify([card.msg, coachActions(card)]);
+  const tap = (label) => beginCoachEdit(userId, parseCoachEditCallback(coachButton(card, label)));
+  try {
+    userState.set(userId, { currency: "usd", weeklyAmount: 250 });
+    const session = tap("✏️ Deadline");
+    for (const [answer, error] of [["soon", "format"], ["0.5", "range"], ["51", "range"], ["€10", "currency"]]) {
+      const retry = advanceCoachSession(userId, answer);
+      assert.strictEqual(retry.kind, "retry");
+      assert.strictEqual(retry.error, error, answer);
+      assert.deepStrictEqual(userState.get(userId).coach, session, "the edit is still open and unchanged");
+      const prompt = coachText(buildCoachPrompt(retry.coach.step, retry.coach, retry.coach.currency, error, coachPromptDeps));
+      assert(prompt.includes("⚠️") && prompt.includes("edit deadline") && prompt.includes("€60,000") && !prompt.includes("/currency"), prompt);
+    }
+
+    // A Cancel button from an earlier edit does nothing; the current one ends the edit only.
+    const second = tap("✏️ Goal");
+    assert.strictEqual(cancelCoachSession(userId, session.id), false);
+    assert.strictEqual(userState.get(userId).coach.id, second.id);
+    assert.strictEqual(cancelCoachSession(userId, second.id), true);
+    assert.deepStrictEqual(userState.get(userId), { currency: "usd", weeklyAmount: 250 });
+    assert.deepStrictEqual(advanceCoachSession(userId, "50000"), { kind: "none" });
+
+    const third = tap("✏️ Goal");
+    assert.deepStrictEqual(advanceCoachSession(userId, "50000", third.at + RATE_LIMIT.maxAge + 1), { kind: "expired", editing: true });
+    assert.strictEqual(userState.get(userId).coach, undefined);
+
+    assert.strictEqual(JSON.stringify([card.msg, coachActions(card)]), before);
+    assert.deepStrictEqual(parseCoachEditCallback(coachButton(card, "✏️ Goal")).input, { target: 60000, monthly: 300, months: 120 });
+  } finally {
+    userState.delete(userId);
+  }
+});
+
+test("coach edit: two plans stay independent, whichever card is edited (#88)", () => {
+  const plans = {
+    910022: { input: { target: 60000, monthly: 300, months: 120 }, assumptions: { baselineReturnPct: 9, crashYear: 3 }, curr: "eur" },
+    910023: { input: { target: 12.49, monthly: 0.97, months: 12 }, assumptions: { baselineReturnPct: 7, crashYear: 1 }, curr: "usd" }
+  };
+  const [a, b] = Object.values(plans);
+  const cardOf = (p) => buildCoachAssumptionsCard(p.input, p.assumptions, p.curr);
+  const edit = (p, label) => parseCoachEditCallback(coachButton(cardOf(p), label));
+  const users = [910022, 910023];
+  try {
+    // The same user edits the newer card, then the older one.
+    beginCoachEdit(users[0], edit(b, "✏️ Monthly amount"));
+    assert.deepStrictEqual(advanceCoachSession(users[0], "2"), { kind: "result", input: { ...b.input, monthly: 2 }, currency: "usd", assumptions: b.assumptions });
+    beginCoachEdit(users[0], edit(a, "✏️ Monthly amount"));
+    assert.deepStrictEqual(advanceCoachSession(users[0], "400"), { kind: "result", input: { ...a.input, monthly: 400 }, currency: "eur", assumptions: a.assumptions });
+
+    // Two users edit at the same time.
+    beginCoachEdit(users[0], edit(a, "✏️ Goal"));
+    beginCoachEdit(users[1], edit(b, "✏️ Goal"));
+    assert.deepStrictEqual(advanceCoachSession(users[0], "70000").input, { ...a.input, target: 70000 });
+    assert.deepStrictEqual(advanceCoachSession(users[1], "20").input, { ...b.input, target: 20 });
+    assert.deepStrictEqual(edit(a, "✏️ Goal").input, a.input);
+  } finally {
+    users.forEach((id) => userState.delete(id));
+  }
+});
+
+test("coach edit: callbacks fit 64 bytes and forged values are refused (#88)", () => {
+  const biggest = { target: 999_999_999_999.99, monthly: 999_999.99, months: COACH_LIMITS.deadline.max * 12 };
+  for (const { text, callback_data: data } of coachActions(buildCoachAssumptionsCard(biggest, { baselineReturnPct: 14, crashYear: 49 }, "chf"))) {
+    assert(Buffer.byteLength(data, "utf8") <= 64, data);
+    if (text.startsWith("✏️")) assert.deepStrictEqual(parseCoachEditCallback(data).input, biggest);
+  }
+  for (const forged of [
+    "ex:60000:300:120:7:3:usd", // unknown field
+    "ca:60000:300:120:7:3:usd", // not an edit button
+    "et:0:300:120:7:3:usd",
+    "et:9999999999999:300:120:7:3:usd",
+    "em:60000:1000001:120:7:3:usd",
+    "ed:60000:300:0:7:3:usd",
+    "ed:60000:300:601:7:3:usd",
+    "et:60000:300:120:4:3:usd",
+    "et:60000:300:120:7:51:usd",
+    "et:60000:300:120:7:3:gbp",
+    "et:60000:300:120:7:3:constructor",
+    "et:60000:300:120:7:3:usd:extra",
+    "et:NaN:300:120:7:3:usd",
+    "",
+    null
+  ]) {
+    assert.strictEqual(parseCoachEditCallback(forged), null, String(forged));
+  }
+  assert.strictEqual(parseCoachAssumptionCallback("et:60000:300:120:7:3:usd"), null);
 });
 
 test("coach: currency symbols and codes are rejected, never relabelled", () => {

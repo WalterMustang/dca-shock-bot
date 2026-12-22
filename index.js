@@ -1196,9 +1196,12 @@ function planCoach(input, assumptions = {}) {
 // "ca:" opens a card with changed assumptions, "cx:" changes them on that card. Both carry the
 // whole plan, so every button reruns its own card's plan, not the latest one.
 const COACH_ASSUMPTION_PATTERN = /^(ca|cx):(\d{1,13}(?:\.\d{1,2})?):(\d{1,7}(?:\.\d{1,2})?):(\d{1,3}):(\d{1,2}):(\d{1,2}):([a-z]{3})$/;
+// "et:", "em:" and "ed:" edit one input of the plan they carry, in the same format (#88).
+const COACH_EDIT_PATTERN = /^(et|em|ed):(\d{1,13}(?:\.\d{1,2})?):(\d{1,7}(?:\.\d{1,2})?):(\d{1,3}):(\d{1,2}):(\d{1,2}):([a-z]{3})$/;
+const COACH_EDIT_FIELDS = { et: "target", em: "monthly", ed: "deadline" };
 
 /**
- * Callback data for a coach card's assumption buttons, or null when it would not fit
+ * Callback data for a coach card's assumption and edit buttons, or null when it would not fit
  * Telegram's 64-byte limit.
  */
 function coachAssumptionCallback(mode, input, assumptions, curr) {
@@ -1207,32 +1210,62 @@ function coachAssumptionCallback(mode, input, assumptions, curr) {
 }
 
 /**
- * Read and validate the plan in a "ca:"/"cx:" callback. Callback data can be forged, so every
+ * Read and validate the plan in a coach card callback. Callback data can be forged, so every
  * field is checked against the same limits as typed answers.
  *
  * @returns {{mode:string, input:object, assumptions:object, curr:string}|null}
  */
-function parseCoachAssumptionCallback(data) {
-  const m = COACH_ASSUMPTION_PATTERN.exec(String(data || ""));
+function parseCoachCardCallback(pattern, data) {
+  const m = pattern.exec(String(data || ""));
   if (!m) return null;
   const [, mode, targetText, monthlyText, monthsText, returnText, crashText, curr] = m;
   const input = { target: Number(targetText), monthly: Number(monthlyText), months: Number(monthsText) };
   const assumptions = { baselineReturnPct: Number(returnText), crashYear: Number(crashText) };
   const within = (value, { min, max }) => Number.isFinite(value) && value >= min && value <= max;
   if (!within(input.target, COACH_LIMITS.target) || !within(input.monthly, COACH_LIMITS.monthly)) return null;
-  if (input.months % 12 !== 0 || !within(input.months / 12, COACH_LIMITS.deadline)) return null;
+  // Any whole month is fine: a typed deadline of 7.5 years is 90 months.
+  if (!within(input.months / 12, COACH_LIMITS.deadline)) return null;
   if (!within(assumptions.baselineReturnPct, COACH_ASSUMPTION_LIMITS.baselineReturnPct)) return null;
   if (!within(assumptions.crashYear, COACH_ASSUMPTION_LIMITS.crashYear)) return null;
   if (!getOwn(CURRENCIES, curr)) return null;
   return { mode, input, assumptions, curr };
 }
 
-/** The "Change assumptions" card: the rerun plan, what changed, and buttons to change it again. */
+function parseCoachAssumptionCallback(data) {
+  return parseCoachCardCallback(COACH_ASSUMPTION_PATTERN, data);
+}
+
+/** @returns {{field:"target"|"monthly"|"deadline", input:object, assumptions:object, curr:string}|null} */
+function parseCoachEditCallback(data) {
+  const parsed = parseCoachCardCallback(COACH_EDIT_PATTERN, data);
+  if (!parsed) return null;
+  const { mode, input, assumptions, curr } = parsed;
+  return { field: getOwn(COACH_EDIT_FIELDS, mode), input, assumptions, curr };
+}
+
+/** Rows that edit one input of a card's plan. */
+function coachEditRows(input, assumptions, curr) {
+  const button = (label, mode) => {
+    const data = coachAssumptionCallback(mode, input, assumptions, curr);
+    return data ? [Markup.button.callback(label, data)] : [];
+  };
+  return [
+    [...button("✏️ Goal", "et"), ...button("✏️ Monthly amount", "em")],
+    button("✏️ Deadline", "ed")
+  ].filter((row) => row.length > 0);
+}
+
+/**
+ * The "Change assumptions" card: the original and adjusted projections, the rerun plan, and
+ * buttons to change it again. "Reset assumptions" shows only when something differs (#87).
+ */
 function buildCoachAssumptionsCard(input, assumptions, curr) {
   const plan = planCoach(input, assumptions);
+  const comparison = coachCore.compareCoachAssumptions(input, assumptions);
   const msg =
-    `⚙️ <b>Changed assumptions</b>: baseline ${assumptions.baselineReturnPct}%/yr, ` +
+    `⚙️ <b>${comparison ? "Changed" : "Default"} assumptions</b>: baseline ${assumptions.baselineReturnPct}%/yr, ` +
     `${COACH.crashPct}% crash at year ${assumptions.crashYear}. Illustrative, not predictions.\n\n` +
+    formattingModule.buildCoachComparison(comparison, curr, { escHtml, formatMoney, CURRENCIES }) +
     buildCoachMessage(plan, curr);
   // At a limit the button does nothing, instead of resending the same card.
   const button = (label, changed) => {
@@ -1243,6 +1276,7 @@ function buildCoachAssumptionsCard(input, assumptions, curr) {
   };
   const ret = COACH_ASSUMPTION_LIMITS.baselineReturnPct;
   const crash = COACH_ASSUMPTION_LIMITS.crashYear;
+  const reset = comparison ? coachAssumptionCallback("cx", input, coachCore.coachDefaultAssumptions(), curr) : null;
   const rows = [
     [
       button("Return -1%", { baselineReturnPct: Math.max(ret.min, assumptions.baselineReturnPct - 1) }),
@@ -1252,6 +1286,8 @@ function buildCoachAssumptionsCard(input, assumptions, curr) {
       button("Crash 1 yr earlier", { crashYear: Math.max(crash.min, assumptions.crashYear - 1) }),
       button("Crash 1 yr later", { crashYear: Math.min(crash.max, assumptions.crashYear + 1) })
     ],
+    ...(reset ? [[Markup.button.callback("↩️ Reset assumptions", reset)]] : []),
+    ...coachEditRows(input, assumptions, curr),
     [Markup.button.callback("🔄 New plan", "coach:new"), Markup.button.callback("✕ Close", "close")]
   ];
   return { plan, msg, kb: Markup.inlineKeyboard(rows) };
@@ -1319,22 +1355,52 @@ function beginCoachSession(userId) {
 }
 
 /**
- * Apply one text answer to the user's coach session.
- * @returns {{kind:"none"}|{kind:"expired"}
+ * Ask for one new value for a card's plan (#88). The session holds a copy of that card's plan,
+ * so neither /currency nor another card can change it. Replaces any earlier session.
+ * @param {{field:string, input:object, assumptions:object, curr:string}} card Result of parseCoachEditCallback
+ */
+function beginCoachEdit(userId, card) {
+  const coach = {
+    id: randomUUID().replace(/-/g, ""),
+    step: card.field,
+    currency: card.curr,
+    edit: { input: { ...card.input }, assumptions: { ...card.assumptions } },
+    at: Date.now()
+  };
+  setCoachSession(userId, coach);
+  return coach;
+}
+
+/**
+ * Apply one text answer to the user's coach session. An edit takes one answer, and its result
+ * keeps the card's other two inputs, its assumptions and its currency.
+ * @returns {{kind:"none"}|{kind:"expired", editing:boolean}
  *   |{kind:"retry", coach:object, error:string}
  *   |{kind:"ask", coach:object}
- *   |{kind:"result", input:{target:number, monthly:number, months:number}, currency:string}}
+ *   |{kind:"result", input:{target:number, monthly:number, months:number}, currency:string, assumptions?:object}}
  */
 function advanceCoachSession(userId, text, now = Date.now()) {
   const coach = (userState.get(userId) || {}).coach;
   if (!coach) return { kind: "none" };
   if (!COACH_STEPS.includes(coach.step) || now - coach.at > RATE_LIMIT.maxAge) {
     clearCoachSession(userId);
-    return { kind: "expired" };
+    return { kind: "expired", editing: Boolean(coach.edit) };
   }
 
   const parsed = parseCoachField(coach.step, text);
   if (!parsed.ok) return { kind: "retry", coach, error: parsed.reason };
+
+  const currency = getOwn(CURRENCIES, coach.currency) ? coach.currency : "usd";
+  if (coach.edit) {
+    clearCoachSession(userId);
+    const changed = coach.step === "deadline" ? "months" : coach.step;
+    return {
+      kind: "result",
+      input: { ...coach.edit.input, [changed]: parsed.value },
+      currency,
+      assumptions: coach.edit.assumptions
+    };
+  }
 
   const draft = { ...coach, [coach.step]: parsed.value, at: now };
   const nextStep = COACH_STEPS[COACH_STEPS.indexOf(coach.step) + 1];
@@ -1348,7 +1414,7 @@ function advanceCoachSession(userId, text, now = Date.now()) {
   return {
     kind: "result",
     input: { target: draft.target, monthly: draft.monthly, months: draft.deadline },
-    currency: getOwn(CURRENCIES, draft.currency) ? draft.currency : "usd"
+    currency
   };
 }
 
@@ -1375,16 +1441,26 @@ async function startCoach(ctx, userId) {
 }
 
 function coachResultKeyboard(input, curr) {
-  const change = coachAssumptionCallback("ca", input, { baselineReturnPct: COACH.baselineReturnPct, crashYear: COACH.crashYear }, curr);
+  const defaults = coachCore.coachDefaultAssumptions();
+  const change = coachAssumptionCallback("ca", input, defaults, curr);
   return Markup.inlineKeyboard([
     ...(change ? [[Markup.button.callback("⚙️ Change assumptions", change)]] : []),
+    ...coachEditRows(input, defaults, curr),
     [Markup.button.callback("🔄 New plan", "coach:new"), Markup.button.callback("✕ Close", "close")]
   ]);
 }
 
-async function sendCoachResult(ctx, input, curr) {
-  const msg = buildCoachMessage(planCoach(input), curr);
-  const kb = coachResultKeyboard(input, curr);
+/** The card for a plan: the plain result, or the assumptions card when its assumptions were changed. */
+function buildCoachResultCard(input, curr, assumptions) {
+  if (assumptions && coachCore.compareCoachAssumptions(input, assumptions)) {
+    return buildCoachAssumptionsCard(input, assumptions, curr);
+  }
+  const plan = planCoach(input);
+  return { plan, msg: buildCoachMessage(plan, curr), kb: coachResultKeyboard(input, curr) };
+}
+
+async function sendCoachResult(ctx, input, curr, assumptions) {
+  const { msg, kb } = buildCoachResultCard(input, curr, assumptions);
   await ctx.reply(msg, { parse_mode: "HTML", reply_markup: kb.reply_markup });
 }
 
@@ -1763,9 +1839,28 @@ bot.action(COACH_ASSUMPTION_PATTERN, async (ctx) => {
   await ctx.reply(msg, options);
 });
 
+// Edit one input: asks for the new value, then sends a new card, so the edited card stays as it was.
+bot.action(COACH_EDIT_PATTERN, async (ctx) => {
+  const userId = ctx.from?.id;
+  if (!userId) return;
+  if (isRateLimited(userId, RATE_LIMIT.button)) return;
+  if (ctx.chat?.type !== "private") {
+    try { await ctx.answerCbQuery(); } catch {}
+    return;
+  }
+  const card = parseCoachEditCallback(ctx.match[0]);
+  if (!card) {
+    try { await ctx.answerCbQuery("This plan can't be changed. Send /coach for a new one."); } catch {}
+    return;
+  }
+  try { await ctx.answerCbQuery(); } catch {}
+  await sendCoachPrompt(ctx, beginCoachEdit(userId, card));
+});
+
 bot.action(COACH_CANCEL_PATTERN, async (ctx) => {
   const userId = ctx.from?.id;
   if (!userId) return;
+  const editing = Boolean(userState.get(userId)?.coach?.edit);
   if (!cancelCoachSession(userId, ctx.match[1])) {
     try { await ctx.answerCbQuery("That prompt is no longer active. Use the latest message, or send /coach."); } catch {}
     return;
@@ -1774,10 +1869,11 @@ bot.action(COACH_CANCEL_PATTERN, async (ctx) => {
 
   const kb = Markup.inlineKeyboard([[Markup.button.callback("🏠 Menu", "home")]]);
   const options = { reply_markup: kb.reply_markup };
+  const text = editing ? "Edit cancelled. Your plan is unchanged." : "DCA Coach cancelled.";
   try {
-    await ctx.editMessageText("DCA Coach cancelled.", options);
+    await ctx.editMessageText(text, options);
   } catch {
-    await ctx.reply("DCA Coach cancelled.", options);
+    await ctx.reply(text, options);
   }
 });
 
@@ -2177,13 +2273,16 @@ bot.on("text", async (ctx, next) => {
     const step = advanceCoachSession(userId, text);
     if (step.kind === "expired") {
       const kb = Markup.inlineKeyboard([[Markup.button.callback("🧭 Start again", "coach:new"), Markup.button.callback("🏠 Menu", "home")]]);
-      await ctx.reply("That coach session expired. Start again with /coach.", { reply_markup: kb.reply_markup });
+      const expired = step.editing
+        ? "That edit expired and your plan is unchanged. Tap the edit button on its card again, or send /coach."
+        : "That coach session expired. Start again with /coach.";
+      await ctx.reply(expired, { reply_markup: kb.reply_markup });
     } else if (step.kind === "retry") {
       await sendCoachPrompt(ctx, step.coach, step.error);
     } else if (step.kind === "ask") {
       await sendCoachPrompt(ctx, step.coach);
     } else if (step.kind === "result") {
-      await sendCoachResult(ctx, step.input, step.currency);
+      await sendCoachResult(ctx, step.input, step.currency, step.assumptions);
     }
   } catch (e) {
     logError("COACH ERROR:", e);
@@ -2300,6 +2399,9 @@ module.exports = {
   coachAssumptionCallback,
   parseCoachAssumptionCallback,
   buildCoachAssumptionsCard,
+  parseCoachEditCallback,
+  buildCoachResultCard,
+  beginCoachEdit,
   COACH_CANCEL_PATTERN,
   planCoach,
   parseCoachField,
