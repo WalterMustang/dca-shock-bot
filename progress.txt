@@ -154,3 +154,9 @@
 - "Download CSV" exports the full series (`simulatorCsv`), one row per contribution period; units and currency are in the column names. Always contains amounts, and says so.
 - "Copy preset link" copies `#preset=base|bull|pain` (`presetLink`, `presetFromHash`). Only the ID and the page's origin and path go in; pages opened from a file link to DEMO_URL.
 - The address drops `#preset=` once the plan is edited or another preset is picked, so it never misdescribes the page.
+
+## Phone smoke test and deferred Replay work (2026-12-22, closes #116)
+
+- Added `docs/phone-smoke-test.md` (steps, expected results, report template), linked from CONTRIBUTING.md.
+- IMPLEMENTATION_PLAN.md has a Later / Blocked section with the requirements of #89 and #113. Both stay open and are not implemented.
+- Known gap: `scripts/serve-demo.js` has no `.svg` type, so `npm run demo` returns 404 for the Replay chart. The live site is fine.

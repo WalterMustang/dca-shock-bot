@@ -73,6 +73,39 @@ _Last verified against code on 2026-03-27._
 - [ ] Achievement badges
 - [ ] Leaderboards
 
+### Later / Blocked
+
+Deferred, not implemented. Each item waits on the prerequisites below; please don't start the code until a maintainer confirms they are met. The dataset license rules in [data/replay/README.md](data/replay/README.md) apply to both.
+
+#### 2008 broad-market example in Historical Replay ([#89](https://github.com/WalterMustang/dca-shock-bot/issues/89))
+
+**Blocked by:** an approved, redistributable broad-market dataset that covers 2008.
+
+Propose the source first: one broad-market benchmark or fund, with the original source, exact redistribution terms, currency, dates and weekly coverage, and whether the series includes dividends. Leave the raw data out of the repo until a maintainer verifies the terms and coverage.
+
+Acceptance criteria:
+- [ ] Reuse the existing replay engine and format; this is a second example, not a new engine.
+- [ ] Add the approved dataset and a named 2008 example.
+- [ ] Show the exact window, the benchmark, the price or total-return convention, and when contributions are applied.
+- [ ] Keep the fixed historical window distinct from a Coach goal deadline, and don't imply FX conversion.
+- [ ] Show total contributed, ending value and peak-to-trough drawdown over the displayed window, labeled historical, not predictive.
+- [ ] Keep the existing BTC example working.
+- [ ] Test the start and end dates, buy timing and missing-week behavior. Don't fill gaps or invent data.
+- [ ] No live data dependency or API keys.
+
+#### Compare two assets in Historical Replay ([#113](https://github.com/WalterMustang/dca-shock-bot/issues/113))
+
+**Blocked by:**
+- A second approved USD dataset: at least one of those proposed in [#106](https://github.com/WalterMustang/dca-shock-bot/issues/106) (gold) or [#109](https://github.com/WalterMustang/dca-shock-bot/issues/109) (global equity ETF).
+- An agreed weekly buy convention from [#110](https://github.com/WalterMustang/dca-shock-bot/issues/110).
+
+Acceptance criteria:
+- [ ] Use overlapping dates and the same schedule and contribution for both assets.
+- [ ] Label each asset clearly as price-only or total-return.
+- [ ] Show the ending value, the amount put in and each asset's peak-to-trough drawdown.
+- [ ] Don't mix currencies or claim comparability when conventions differ.
+- [ ] Reuse the Replay calculations. This is separate from comparing two hypothetical Simulator plans ([#103](https://github.com/WalterMustang/dca-shock-bot/issues/103)).
+
 ---
 
 ## Technical Debt

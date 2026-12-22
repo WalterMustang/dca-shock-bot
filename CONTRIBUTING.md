@@ -39,6 +39,9 @@ environment, never in a commit, issue or PR.
 
 Pick one of the [open good first issues](https://github.com/WalterMustang/dca-shock-bot/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22).
 For anything else, check the [open issues](https://github.com/WalterMustang/dca-shock-bot/issues) first.
+Some wait on a dataset or a decision: see [Later / Blocked](IMPLEMENTATION_PLAN.md#later--blocked).
+
+No code needed: run the [five-minute phone smoke test](docs/phone-smoke-test.md) on the live demo.
 
 | Area | File |
 | --- | --- |
@@ -72,4 +75,5 @@ financial details, and private screenshots.
    and what happened.
 3. Include a regression test for changes to simulation or parsing behavior.
    For chat changes, include the commands and result from your test bot. For
-   demo changes, describe what you checked in the browser.
+   demo changes, describe what you checked in the browser; the
+   [phone smoke test](docs/phone-smoke-test.md) has steps and a report template.

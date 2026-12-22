@@ -1,0 +1,72 @@
+# Five-Minute Phone Smoke Test
+
+A quick check that the [live demo](https://waltermustang.github.io/dca-shock-bot/) works on a real phone. No account, Telegram or code needed.
+
+Use the preset values as they are; don't enter your own plan. Report only what you ran, on the device and browser you used. If you skipped a step, write "not tested".
+
+## Steps
+
+### 1. Simulator opens by default
+
+Open <https://waltermustang.github.io/dca-shock-bot/>.
+
+- [ ] The **Simulator** tab is selected and the **Base** preset is highlighted.
+- [ ] The chart and results show without sideways scrolling. Total contributed is `$52,000` and Ending balance is `$66,043`.
+
+### 2. Toggle the crash
+
+**Add a market crash** starts on. Turn it off, then on again.
+
+- [ ] Off: Ending balance changes to `$74,380`. The crash marker, the "Same plan without the crash" line and the **Difference the crash made** card disappear.
+- [ ] On: Ending balance returns to `$66,043`, and the card shows `−$8,337`, 11.2% less than without the crash.
+
+### 3. Download a private Simulator image
+
+Tap **Download image**. Leave **Show monetary amounts in the image** off, then tap **Download PNG**.
+
+- [ ] The switch is off when the preview opens.
+- [ ] You get `dca-simulator-plan-private.png`. Some browsers ask first or open a share sheet.
+- [ ] Open the saved file. It says "Exact amounts hidden · values are indexed" and shows "Money put in (index)" as `100.0`. There is no `$` and no contribution or balance amount anywhere.
+
+If an amount does appear, mark this step as failed.
+
+### 4. Coach and Replay direct links
+
+Open each link in a new tab.
+
+- [ ] <https://waltermustang.github.io/dca-shock-bot/#coach> opens with **Coach** selected and a projected balance of `CHF 86,009`.
+- [ ] <https://waltermustang.github.io/dca-shock-bot/#replay> opens with **Replay** selected, `$26,100` put in and a value of `$56,447`.
+
+### 5. Download the Replay chart
+
+On the Replay tab, tap **Download chart (PNG)**.
+
+- [ ] You get `replay-btc-usd-100-weekly-5y.png`. Open it: the chart, the dates and the Coin Metrics credit are readable.
+
+The dollar amounts here are expected: this is the fixed public example, not anyone's plan.
+
+## Report
+
+Paste this into your pull request, or a comment on the issue you are working on:
+
+```text
+Phone smoke test
+Date:
+Device:
+OS and version:
+Browser and version:
+
+1. Simulator opens by default:   pass / fail / not tested
+2. Crash toggle:                 pass / fail / not tested
+3. Private Simulator image:      pass / fail / not tested
+4. Coach and Replay links:       pass / fail / not tested
+5. Replay chart download:        pass / fail / not tested
+
+What went wrong (step, expected, actual):
+Screenshots (optional):
+```
+
+- Name the real browser and device. Desktop phone emulation is useful, but say "emulated"; it does not count as a Safari or iPhone test.
+- Screenshots are optional. Show only the preset plan, and crop out notifications, other tabs and anything personal.
+
+To check a local change instead, run `npm run demo` and use <http://localhost:8080/>, <http://localhost:8080/#coach> and <http://localhost:8080/#replay> on the same computer. The local server does not accept connections from a phone. Mark step 5 "not tested" there: the local server does not serve the Replay chart file yet, so the chart and its downloads only work on the live site.
