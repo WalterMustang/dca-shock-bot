@@ -91,6 +91,11 @@ function presetFromHash(hash) {
   return hasOwn(PRESETS, key) ? key : null;
 }
 
+/** The page's address without its query and fragment, for links to share (Simulator and Compare). */
+function pageBase(page) {
+  return /^https?:$/.test(page.protocol) ? page.origin + page.pathname : DEMO_URL;
+}
+
 /**
  * A link that opens the Simulator with a built-in preset. The preset ID is all it carries: only the
  * page's origin and path are kept, so no form value, query or fragment gets in. A page opened from
@@ -101,8 +106,7 @@ function presetFromHash(hash) {
  */
 function presetLink(key, page) {
   if (!hasOwn(PRESETS, key)) return null;
-  const base = /^https?:$/.test(page.protocol) ? page.origin + page.pathname : DEMO_URL;
-  return base + PRESET_HASH + key;
+  return pageBase(page) + PRESET_HASH + key;
 }
 
 /**
@@ -385,10 +389,12 @@ function limitText(param) {
 
 module.exports = {
   PRESETS,
+  pageBase,
   presetForm,
   presetFromHash,
   presetLink,
   parseSimNumber,
+  fieldError,
   simulatorDemoView,
   simulatorImage,
   simulatorCsv

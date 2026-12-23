@@ -1,5 +1,6 @@
-// Three tabs: Simulator (the default), Coach and Replay. The page's own URL opens the first
-// tab; #simulator, #coach and #replay in the address pick a tab and can be shared.
+// Four tabs: Simulator (the default), Coach, Replay and Compare. The page's own URL opens the
+// first tab; #simulator, #coach, #replay and #compare in the address pick a tab and can be shared.
+// A shared comparison ("#compare=bear&…", see compare.js) opens Compare.
 // Anything else opens the first tab, including the Simulator's own #preset=base, #preset=bull
 // and #preset=pain (see simulator.js).
 (function () {
@@ -8,7 +9,7 @@
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
 
   function tabForHash(hash) {
-    var name = String(hash || "").replace(/^#/, "");
+    var name = String(hash || "").replace(/^#/, "").replace(/^compare=.*$/, "compare");
     for (var i = 0; i < tabs.length; i++) {
       if (tabs[i].getAttribute("data-hash") === name) return tabs[i];
     }

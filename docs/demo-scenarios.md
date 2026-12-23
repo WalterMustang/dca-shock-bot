@@ -1,9 +1,10 @@
 # Reproducible Demo Scenarios
 
-Three scenarios you can verify against the [live browser demo](https://waltermustang.github.io/dca-shock-bot/) or a local build (`npm run demo`).
+Four scenarios you can verify against the [live browser demo](https://waltermustang.github.io/dca-shock-bot/) or a local build (`npm run demo`).
 
 - **Scenarios 1 and 2 are hypothetical**: they use constant return and crash assumptions in the **Simulator** tab (`#simulator`) and match the Telegram bot's `/dca` command.
 - **Scenario 3 is historical**: the **Replay** tab (`#replay`) uses pinned weekly BTC/USD prices from 2021 to 2025 (price only; not a prediction).
+- **Scenario 4 is historical**: the **Compare** tab (`#compare`) uses pinned monthly average prices (price only; not a prediction).
 
 ## 1. Simple no-crash plan (Hypothetical — Simulator)
 
@@ -51,6 +52,25 @@ Open the **Replay** tab (`#replay`), which runs the pinned `btc-usd-100-weekly-5
 - Value on `29 Dec 2025`: `$56,447` (`+$30,347` / `+116.3%` vs. money put in)
 - BTC bought: `0.6478 BTC` (average cost `$40,289.08` per BTC; price on `29 Dec 2025`: `$87,133.51`)
 - Largest weekly drawdown: `−76.6%` (`8 Nov 2021` to `21 Nov 2022`)
+
+## 4. Four assets through the 2022 bear market (Historical — Compare)
+
+Open [this link](https://waltermustang.github.io/dca-shock-bot/#compare=bear&assets=btc,eth,sol,sp500&amount=100&cadence=weekly), or run `npm run compare`.
+
+**Inputs**
+- Window: **2022 bear market** (Nov 2021 – Dec 2022), assets: BTC, ETH, SOL and S&P 500
+- `$100` **Weekly**: one buy per Monday at the month's average price (`61` buys)
+
+**Expected results** (`$6,100` put into each)
+
+| Asset | Final value | Multiple | Max drawdown | Underwater | Avg cost |
+| --- | --- | --- | --- | --- | --- |
+| S&P 500 | `$5,734` | `0.94×` | `−20.3%` | 12 of 14 months | `4,162` index points |
+| ETH | `$3,902` | `0.64×` | `−72.2%` | 13 of 14 months | `$1,933` |
+| BTC | `$3,771` | `0.62×` | `−72.1%` | 13 of 14 months | `$27,397` |
+| SOL | `$1,808` | `0.30×` | `−94.4%` | 13 of 14 months | `$42.09` |
+
+Switch to **2020 COVID shock**: a badge says that SOL has no full month of prices before May 2020, so all four start there. Turn SOL off and the badge goes away and the window starts in Jan 2020.
 
 ## Verify from source
 
