@@ -30,7 +30,7 @@ function spreadLabels(ys, gap, min, max) {
  * @param {{title:string, subtitle:string, plan:string, label:string, badge:string, url:string,
  *   chart:{caption:string, count:number, min:number, max:number, yTicks:Array<{value:number, label:string}>,
  *     xTicks:Array<{index:number, label:string}>, series:Array<{id:string, label:string, values:number[]}>},
- *   ranked:Array<{id:string, label:string, multiple:string, roi:string, detail:string}>,
+ *   ranked:Array<{id:string, label:string, multiple:string, roi:string, detail:string, benchmark:string}>,
  *   footer:string[]}} m
  * @returns {string} A standalone SVG document
  */
@@ -84,19 +84,20 @@ function renderCompareCardSvg(m) {
 
   // Ranked outcomes: the multiple is the headline number of each row.
   const rx = 752, rowH = 86;
-  text(rx, 212, "Ranked by final value", `font-size="16" fill="${INK.muted}"`);
+  text(rx, 212, "Ranked by DCA final value", `font-size="16" fill="${INK.muted}"`);
   m.ranked.forEach((r, i) => {
     const ry = 224 + i * rowH;
     if (i > 0) line(rx, ry - 2, W - 60, ry - 2, `stroke="${INK.grid}"`);
-    text(rx, ry + 36, `${i + 1}`, `font-size="24" font-weight="700" fill="${INK.muted}"`);
-    line(rx + 28, ry + 28, rx + 62, ry + 28, `stroke="${STYLES[r.id].color}" stroke-width="5"${dash(r.id)}`);
-    text(rx + 74, ry + 36, r.label, `font-size="25" font-weight="700" fill="${INK.text}"`);
-    text(W - 60, ry + 36, r.multiple, `font-size="32" font-weight="700" fill="${INK.text}" text-anchor="end"`);
-    text(rx + 28, ry + 65, r.detail, `font-size="17" fill="${INK.soft}"`);
-    text(W - 188, ry + 36, r.roi, `font-size="19" font-weight="600" fill="${INK.soft}" text-anchor="end"`);
+    text(rx, ry + 32, `${i + 1}`, `font-size="24" font-weight="700" fill="${INK.muted}"`);
+    line(rx + 28, ry + 24, rx + 62, ry + 24, `stroke="${STYLES[r.id].color}" stroke-width="5"${dash(r.id)}`);
+    text(rx + 74, ry + 32, r.label, `font-size="25" font-weight="700" fill="${INK.text}"`);
+    text(W - 60, ry + 32, r.multiple, `font-size="32" font-weight="700" fill="${INK.text}" text-anchor="end"`);
+    text(rx + 28, ry + 55, r.detail, `font-size="16" fill="${INK.soft}"`);
+    text(rx + 28, ry + 76, r.benchmark, `font-size="16" fill="${INK.soft}"`);
+    text(W - 188, ry + 32, r.roi, `font-size="19" font-weight="600" fill="${INK.soft}" text-anchor="end"`);
   });
 
-  m.footer.forEach((str, i) => text(60, 592 + i * 21, str, `font-size="14.5" fill="${INK.muted}"`));
+  m.footer.forEach((str, i) => text(60, 590 + i * 20, str, `font-size="14.5" fill="${INK.muted}"`));
   text(W - 60, 74, m.url, `font-size="17" fill="${INK.link}" text-anchor="end"`);
   out.push("</svg>");
   return out.join("\n") + "\n";

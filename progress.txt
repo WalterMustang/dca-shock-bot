@@ -169,3 +169,13 @@
 - The custom shock is illustrative: 2022 crash shapes scaled to the chosen S&P 500 drop.
 - S&P 500 data: the PDDL license is the DataHub maintainer's reading, not a grant from the index provider. See data/replay/README.md.
 - Not tested on a real phone. No Telegram command was added.
+
+## Compare: custom dates, lump-sum benchmark and page icon (2026-12-23)
+
+- New "Custom dates" window (`range`): From and To month pickers with only the months every chosen asset has. Links use `#compare=range&...&from=2020-06&to=2023-06`; the CLI takes `--from` and `--to`.
+- A custom range keeps every chosen asset: it needs 2 shared months, and an asset with a later start moves the start for everyone (same badge). The fixed windows still leave out an asset with fewer than 3 months.
+- The page keeps the dates as chosen, so turning SOL on and off again restores the earlier start.
+- Lump sum on every comparison, the custom shock included: the same total at the first buy's price. Shown in the table, on the card, in the CSV (four new last columns) and in the CLI.
+- `demo/favicon.svg` and `demo/apple-touch-icon.png` stop the /favicon.ico 404. `npm run demo` now serves .svg and .png, so the Replay chart works there too.
+- On phones, Compare controls and source links are at least 44px high. The switches on Simulator and Coach still use a hidden 1px input inside a 44px label.
+- Checked in emulated 390x844 Chromium, not on a real phone.

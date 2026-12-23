@@ -8,7 +8,11 @@
   var data = window.DcaCompareData;
   var SVG = "http://www.w3.org/2000/svg";
   var SHOCK = ["years", "crashYear", "drop", "growth"];
+  var RANGE = ["from", "to"];
   var form = document.getElementById("cmp-form");
+  // The custom dates as chosen or linked. A picker can show a later start than this: with an asset
+  // that has no prices yet at `from`, the comparison starts later and a badge says so.
+  var range = {};
   var last = null;
   var cardUrl = null;
   // Counts copies and edits, so a slow clipboard answer is ignored once the visitor has moved on.
@@ -58,6 +62,7 @@
       amount: el("cmp-amount").value,
       cadence: checkedValue(cadenceInputs)
     };
+    RANGE.forEach(function (field) { values[field] = range[field]; });
     SHOCK.forEach(function (field) { values[field] = el("cmp-" + field).value; });
     return values;
   }
@@ -67,7 +72,26 @@
     assetInputs.forEach(function (i) { i.checked = values.assets.indexOf(i.value) >= 0; });
     cadenceInputs.forEach(function (i) { i.checked = i.value === values.cadence; });
     el("cmp-amount").value = values.amount;
+    RANGE.forEach(function (field) { range[field] = values[field] || Compare.DEFAULT_FORM[field]; });
     SHOCK.forEach(function (field) { if (values[field] !== undefined) el("cmp-" + field).value = values[field]; });
+  }
+
+  // Offer only the months every chosen asset has prices for, grouped by year.
+  function fillMonths(assets) {
+    var months = Compare.monthOptions(data, assets);
+    var first = months[0], end = months[months.length - 1];
+    RANGE.forEach(function (field) {
+      var select = el("cmp-" + field);
+      if (select.options.length !== months.length || select.options[0].value !== first.value) {
+        select.replaceChildren();
+        months.forEach(function (m, i) {
+          if (i === 0 || months[i - 1].year !== m.year) make("optgroup", "", "", select).label = m.year;
+          make("option", "", m.label, select.lastChild).value = m.value;
+        });
+      }
+      select.value = range[field] < first.value ? first.value : range[field] > end.value ? end.value : range[field];
+    });
+    setText("cmp-range-hint", "Every asset you picked has prices from " + first.label + " to " + end.label + ".");
   }
 
   // ── Results ────────────────────────────────────────────────────────────────
@@ -75,8 +99,10 @@
     var values = readForm();
     var custom = values.window === "custom";
     el("cmp-shock").hidden = !custom;
+    el("cmp-range").hidden = values.window !== "range";
+    fillMonths(values.assets);
     var r = Compare.compareDemoView(data, values);
-    ["assets", "amount"].concat(SHOCK).forEach(function (field) {
+    ["assets", "amount"].concat(RANGE, SHOCK).forEach(function (field) {
       var error = r.ok ? "" : (r.errors[field] || "");
       setText("cmp-" + field + "-error", error);
       if (field !== "assets") el("cmp-" + field).setAttribute("aria-invalid", error ? "true" : "false");
@@ -111,7 +137,8 @@
   }
 
   function renderTable(v) {
-    setText("cmp-table-caption", "Ranked by final value. Every asset got the same " + v.invested + ".");
+    setText("cmp-table-caption", "Ranked by DCA final value. Every asset got the same " + v.invested + ".");
+    setText("cmp-lump-note", v.lumpSumNote + " It needs all the money on day one. DCA vs lump sum: how much more or less the regular buys ended with.");
     var head = el("cmp-head");
     head.replaceChildren();
     var top = make("tr", "", "", head);
@@ -126,8 +153,10 @@
     body.replaceChildren();
     [
       ["Total invested", function (r) { return [r.invested]; }],
-      ["Final value", function (r) { return [r.finalValue, r.roi]; }],
+      ["DCA final value", function (r) { return [r.finalValue, r.roi]; }],
       ["Multiple", function (r) { return [r.multiple]; }],
+      ["Lump sum final value", function (r) { return [r.lumpSumShort, r.lumpSumRoi]; }],
+      ["DCA vs lump sum", function (r) { return [r.vsLumpSumPct, r.vsLumpSumShort]; }],
       ["Max drawdown", function (r) { return [r.maxDrawdown, r.drawdownDates, "cell-dates"]; }],
       ["Underwater", function (r) { return [r.underwaterShort, "months"]; }],
       ["Avg cost", function (r) { return [r.averageCost, r.averageCostUnit]; }]
@@ -145,7 +174,7 @@
   function renderSources(v) {
     setText("cmp-method", v.custom
       ? "Illustrative price paths, not data. Every asset grows at the rate you set. At the crash each one falls, then recovers, over the same number of months and as far as it did after its 2021 high, measured on the data below. ETH and SOL were still below their 2021 highs in December 2025, so their recovery stops short of the old high here too."
-      : "Every asset uses the same rule: the average of its daily prices in each month, because the S&P 500 data is published that way. Weekly means one buy for every Monday in the month, at that month's average. Real purchases happen at other prices.");
+      : "Every asset uses the same rule: the average of its daily prices in each month, because the S&P 500 data is published that way. Weekly means one buy for every Monday in the month, at that month's average. The lump sum buys at the first month's average. Real purchases happen at other prices.");
     var dl = el("cmp-sources");
     dl.replaceChildren();
     v.sources.forEach(function (s) {
@@ -179,7 +208,9 @@
     var c = v.chart;
     var box = el("cmp-chart");
     box.replaceChildren();
-    var W = 360, H = 240, L = 48, R = 56, T = 10, B = 26;
+    // "+8000%" needs more room than "+800%".
+    var wide = c.yTicks.some(function (t) { return t.label.length > 5; });
+    var W = 360, H = 240, L = wide ? 58 : 48, R = 56, T = 10, B = 26;
     var x = function (i) { return L + (i / Math.max(1, c.count - 1)) * (W - L - R); };
     var y = function (val) { return T + (1 - (val - c.min) / (c.max - c.min)) * (H - T - B); };
     var root = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", class: "chart-svg" });
@@ -283,7 +314,8 @@
     }
   });
 
-  function edited() {
+  function edited(event) {
+    RANGE.forEach(function (field) { if (event.target === el("cmp-" + field)) range[field] = event.target.value; });
     clearLinkResult();
     // The address must not describe a comparison that is no longer on screen.
     if (/^#compare=/.test(location.hash)) {

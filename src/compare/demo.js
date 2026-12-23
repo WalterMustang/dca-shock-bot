@@ -3,7 +3,7 @@
 // No Node or Telegram APIs: scripts/build-demo.js bundles it for the browser.
 
 const { CURRENCIES, DEMO_URL, LIMITS } = require("../config");
-const { WINDOWS, CRASH_REGIMES, MIN_ASSETS, monthIndex, compareAssets, compareShock, scaledDropPct } = require("./compare");
+const { WINDOWS, CRASH_REGIMES, MIN_ASSETS, monthIndex, alignWindow, sharedMonths, compareAssets, compareShock, scaledDropPct } = require("./compare");
 const { renderCompareCardSvg, spreadLabels } = require("./card");
 const { niceStep } = require("../ui/svg");
 const { parseSimNumber, fieldError, pageBase } = require("../sim/demo");
@@ -12,7 +12,9 @@ const formatting = require("../ui/formatting");
 const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const ASSET_IDS = ["btc", "eth", "sol", "sp500"];
-const CUSTOM = "custom";
+const CUSTOM = "custom"; // the illustrative shock
+const RANGE = "range"; // historical, with the visitor's own dates
+const RANGE_MIN_MONTHS = 2;
 
 // The custom shock's inputs. `whole` fields take whole years only.
 const SHOCK_FIELDS = {
@@ -22,9 +24,13 @@ const SHOCK_FIELDS = {
   growth: { min: -10, max: 30, signed: true, what: "percent" }
 };
 const AMOUNT = { min: 1, max: LIMITS.weeklyAmount.max };
+// What a comparison link carries on top of the window, assets, amount and cadence.
+const LINK_FIELDS = { [CUSTOM]: Object.keys(SHOCK_FIELDS), [RANGE]: ["from", "to"] };
+const linkFields = (window) => (hasOwn(LINK_FIELDS, window) ? LINK_FIELDS[window] : []);
 
 const DEFAULT_FORM = {
   window: "bear", assets: ASSET_IDS, amount: "100", cadence: "weekly",
+  from: "2020-06", to: "2023-06",
   years: "5", crashYear: "1", drop: "20", growth: "7"
 };
 
@@ -41,19 +47,66 @@ function signedPct(x, digits = 1) {
   for (let d = digits + 1; x > -100 && x < 0 && Number(fixed) === 100 && d <= 8; d++) fixed = Math.abs(x).toFixed(d);
   return `${Number(fixed) === 0 ? "" : x < 0 ? "−" : "+"}${fixed}%`;
 }
+/** "+$1,234" or "−$56": cents below a dollar, so a small difference is not shown as none. */
+const signedMoney = (x) => {
+  const size = Math.abs(x);
+  if (size < 0.005) return "$0";
+  return `${x < 0 ? "−" : "+"}${size < 1 ? cents(size) : money(size)}`;
+};
 /** "2.77×", or "2,381×" from 100 up, so a huge multiple still fits its column. */
 const multipleText = (x) => `${x < 99.995 ? x.toFixed(2) : x.toLocaleString("en-US", { maximumFractionDigits: 0 })}×`;
 /** The gain on the card, which has less room than the table: whole percents from +100% up. */
 const cardPct = (x) => (x < 100 ? signedPct(x) : `+${x.toLocaleString("en-US", { maximumFractionDigits: 0 })}%`);
+/** Gains in the table: whole percents with separators from +1,000% up. */
+const tablePct = (x) => (x < 1000 ? signedPct(x) : cardPct(x));
+/** Money where room is short (the card, a phone's table): "$1.23M" from a million up. */
+const shortMoney = (x) => (x < 999999.5 ? money(x) : `$${x.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 2 })}`);
+const shortSignedMoney = (x) => (Math.abs(x) < 999999.5 ? signedMoney(x) : `${x < 0 ? "−" : "+"}${shortMoney(Math.abs(x))}`);
 const formatMonth = (m) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 const listOf = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+
+/** The months a custom date range can pick from: the ones every chosen asset has prices for. */
+function monthOptions(data, assets) {
+  const chosen = ASSET_IDS.filter((id) => assets.includes(id));
+  return sharedMonths((chosen.length > 0 ? chosen : ASSET_IDS).map((id) => data[id]))
+    .map((month) => ({ value: month, label: formatMonth(month), year: month.slice(0, 4) }));
+}
+
+/**
+ * What is wrong with a custom date range, per field. A start before one asset's first month is
+ * fine as long as 2 shared months are left: the comparison then starts later for everyone, with
+ * the same badge as in the other windows. A month none of the assets has a price for is not.
+ */
+function rangeErrors(from, to, datasets) {
+  const errors = {};
+  const first = datasets.map((ds) => ds.prices[0][0]).sort()[0];
+  const last = datasets.map((ds) => ds.prices[ds.prices.length - 1][0]).sort().pop();
+  for (const [field, month] of [["from", from], ["to", to]]) {
+    if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) errors[field] = "Pick a month, written like 2020-06.";
+    else if (month < first || month > last) errors[field] = `There are no prices for ${formatMonth(month)}. Pick a month from ${formatMonth(first)} to ${formatMonth(last)}.`;
+  }
+  if (errors.from || errors.to) return errors;
+  if (from === last) return { from: `A range needs at least ${RANGE_MIN_MONTHS} months. Pick a start month before ${formatMonth(last)}.` };
+  if (to < from) return { to: `The range ends before it starts. Pick an end month after ${formatMonth(from)}.` };
+  if (to === from) return { to: `A range needs at least ${RANGE_MIN_MONTHS} months. Pick an end month after ${formatMonth(from)}.` };
+  const shared = sharedMonths(datasets);
+  if (shared.length < RANGE_MIN_MONTHS) return { from: "These assets have no months in common. Pick other assets." };
+  if (shared.filter((month) => month >= from && month <= to).length < RANGE_MIN_MONTHS) {
+    const out = alignWindow(datasets, { from, to, minMonths: RANGE_MIN_MONTHS }).excluded.map((e) => datasets.find((ds) => ds.id === e.id).label);
+    return {
+      [shared[0] > from ? "to" : "from"]: `Fewer than ${RANGE_MIN_MONTHS} months from ${formatMonth(from)} to ${formatMonth(to)} have prices for ${listOf(datasets.map((ds) => ds.label))}. ` +
+        `Pick months from ${formatMonth(shared[0])} to ${formatMonth(shared[shared.length - 1])}${out.length > 0 ? `, or leave out ${listOf(out)}` : ""}.`
+    };
+  }
+  return {};
+}
 
 /** The form as numbers, or an error per field. */
 function readForm(form, data) {
   const errors = {};
   const src = form && typeof form === "object" ? form : {};
   const custom = src.window === CUSTOM;
-  if (!custom && !hasOwn(WINDOWS, src.window)) errors.window = "Pick a window from the list.";
+  if (!custom && src.window !== RANGE && !hasOwn(WINDOWS, src.window)) errors.window = "Pick a window from the list.";
   const picked = Array.isArray(src.assets) ? src.assets : [];
   const assets = ASSET_IDS.filter((id) => picked.includes(id) && hasOwn(data, id));
   if (assets.length < MIN_ASSETS) errors.assets = "Pick at least two assets to compare.";
@@ -71,10 +124,15 @@ function readForm(form, data) {
     for (const [field, spec] of Object.entries(SHOCK_FIELDS)) values[field] = number(field, spec);
     if (!errors.years && !errors.crashYear && values.crashYear >= values.years) errors.crashYear = "The crash has to start before the plan ends.";
   }
+  if (src.window === RANGE) {
+    Object.assign(values, { from: src.from, to: src.to });
+    Object.assign(errors, rangeErrors(src.from, src.to, (assets.length > 0 ? assets : ASSET_IDS).map((id) => data[id])));
+  }
   return { ok: Object.keys(errors).length === 0, errors, values };
 }
 
 // ── Link ("#compare=bear&assets=btc,eth&amount=100&cadence=weekly") ──────────
+// Custom dates add "&from=2020-06&to=2023-06", the custom shock its four numbers.
 
 const COMPARE_HASH = "#compare=";
 
@@ -95,7 +153,7 @@ function linkNumber(value) {
  */
 function compareLink(values, page) {
   const parts = [`${values.window}`, `assets=${values.assets.join(",")}`, `amount=${linkNumber(values.amount)}`, `cadence=${values.cadence}`];
-  if (values.custom) for (const field of Object.keys(SHOCK_FIELDS)) parts.push(`${field}=${linkNumber(values[field])}`);
+  for (const field of linkFields(values.window)) parts.push(`${field}=${values.custom ? linkNumber(values[field]) : values[field]}`);
   return pageBase(page) + COMPARE_HASH + parts.join("&");
 }
 
@@ -115,10 +173,11 @@ function compareFromHash(hash, data) {
     if (extra !== undefined || value === undefined || hasOwn(form, key)) return null;
     form[key] = value;
   }
-  const expected = ["window", "assets", "amount", "cadence", ...(window === CUSTOM ? Object.keys(SHOCK_FIELDS) : [])];
+  const extras = linkFields(window);
+  const expected = ["window", "assets", "amount", "cadence", ...extras];
   if (Object.keys(form).sort().join() !== [...expected].sort().join()) return null;
   if (form.cadence !== "weekly" && form.cadence !== "monthly") return null;
-  if (expected.slice(4).concat("amount").some((field) => !/^-?\d+(\.\d+)?$/.test(form[field]))) return null;
+  if (["amount", ...(window === CUSTOM ? extras : [])].some((field) => !/^-?\d+(\.\d+)?$/.test(form[field]))) return null;
   form.assets = form.assets.split(",");
   const read = readForm(form, data);
   return read.ok && read.values.assets.length === form.assets.length ? { ...form } : null;
@@ -134,9 +193,9 @@ function notices(alignment, window, label) {
   const late = alignment.late.filter((l) => l.starts === alignment.from);
   if (late.length > 0) {
     const names = listOf(late.map((l) => label(l.id)));
-    const { crash } = window;
-    const missesAll = alignment.from > crash.low;
-    const missesPart = alignment.from > crash.high;
+    const { crash } = window; // custom dates have none to miss
+    const missesAll = Boolean(crash) && alignment.from > crash.low;
+    const missesPart = Boolean(crash) && alignment.from > crash.high;
     out.push({
       id: late[0].id,
       badge: `${names} data starts ${formatMonth(alignment.from)}${missesAll ? `: misses the ${crash.name}` : ""}`,
@@ -182,14 +241,14 @@ function chartModel(result, label, custom) {
     yTicks.push({ value, label: value === 0 ? "0%" : `${value < 0 ? "−" : "+"}${tickText(Math.abs(value))}%` });
   }
   const count = result.months.length;
-  // January and July for short windows, Januaries for long ones; always the first month.
+  // Every month up to 5, January and July for short windows, Januaries for long ones; always the first month.
   const xTicks = [];
   result.months.forEach((m, i) => {
     const month = Number(m.slice(5, 7));
     const year = Number(m.slice(0, 4));
     if (custom) {
       if (month === 1 && (count <= 72 || year % 2 === 1)) xTicks.push({ index: i, label: `Yr ${year}` });
-    } else if (i === 0 || (count > 30 ? month === 1 : count > 14 ? month % 6 === 1 : month % 3 === 1)) {
+    } else if (i === 0 || (count > 30 ? month === 1 : count > 14 ? month % 6 === 1 : count > 5 ? month % 3 === 1 : true)) {
       xTicks.push({ index: i, label: count > 30 && month === 1 ? String(year) : `${MONTHS[month - 1]} ${String(year).slice(2)}` });
     }
   });
@@ -223,8 +282,8 @@ function creditLine(sources) {
  * Everything the Compare tab, the card and the CLI show for one form.
  *
  * @param {object} data Datasets by asset ID, from data/replay/monthly/
- * @param {{window:string, assets:string[], amount:string, cadence:string, years?:string,
- *   crashYear?:string, drop?:string, growth?:string}} form As typed
+ * @param {{window:string, assets:string[], amount:string, cadence:string, from?:string, to?:string,
+ *   years?:string, crashYear?:string, drop?:string, growth?:string}} form As typed
  * @returns {{ok:false, errors:object}|{ok:true, values:object, result:object, view:object}}
  */
 function compareDemoView(data, form) {
@@ -234,10 +293,11 @@ function compareDemoView(data, form) {
   const { custom, amount, cadence } = values;
   const datasets = values.assets.map((id) => data[id]);
   const label = (id) => data[id].label;
-  const window = custom ? null : WINDOWS[values.window];
+  const picked = values.window === RANGE;
+  const window = custom ? null : picked ? { name: "Custom dates", from: values.from, to: values.to, minMonths: RANGE_MIN_MONTHS } : WINDOWS[values.window];
   const result = custom
     ? compareShock(datasets, { amount, cadence }, { years: values.years, crashYear: values.crashYear, marketDropPct: values.drop, growthPct: values.growth })
-    : compareAssets(datasets, { amount, cadence, from: window.from, to: window.to });
+    : compareAssets(datasets, { amount, cadence, from: window.from, to: window.to, minMonths: window.minMonths });
   if (!result.ok) return { ok: false, errors: { assets: result.error } };
 
   const compared = datasets.filter((ds) => result.alignment.included.includes(ds.id));
@@ -256,8 +316,14 @@ function compareDemoView(data, form) {
       invested: money(a.contributed),
       finalValue: money(a.finalValue),
       multiple: multipleText(a.multiple),
-      roi: signedPct(a.roiPct),
+      roi: tablePct(a.roiPct),
       gained: a.finalValue >= a.contributed,
+      lumpSum: money(a.lumpSum.finalValue),
+      lumpSumShort: shortMoney(a.lumpSum.finalValue),
+      lumpSumRoi: tablePct(a.lumpSum.roiPct),
+      vsLumpSum: signedMoney(a.lumpSum.ahead),
+      vsLumpSumShort: shortSignedMoney(a.lumpSum.ahead),
+      vsLumpSumPct: tablePct(a.lumpSum.aheadPct),
       maxDrawdown: signedPct(dd.pct),
       drawdownDates: custom || !dd.from ? "" : `${formatMonth(dd.from)} to ${formatMonth(dd.to)}`,
       underwater: `${a.underwaterMonths} of ${total} months`,
@@ -272,7 +338,7 @@ function compareDemoView(data, form) {
   const every = cadence === "weekly" ? (custom ? "every week" : "every Monday") : "every month";
   const found = custom ? shockNotices(compared, values) : notices(result.alignment, window, label);
   // Never "through" a crash the aligned dates do not contain.
-  const through = custom || result.from <= window.crash.low;
+  const through = !window || !window.crash || result.from <= window.crash.low;
   const sources = compared.map(sourceNote);
   const drops = custom ? compared.map((ds) => `${ds.label} ${signedPct(-scaledDropPct(ds.id, values.drop), 0)}`).join(", ") : "";
   const view = {
@@ -285,6 +351,7 @@ function compareDemoView(data, form) {
     invested: money(result.contributed),
     rows,
     notices: found,
+    lumpSumNote: `Lump sum: the same ${money(result.contributed)} per asset, all bought ${custom ? "in month 1 at the starting price" : `in ${formatMonth(result.from)} at that month's average price`}, then held.`,
     drops,
     sources,
     credit: creditLine(sources),
@@ -295,36 +362,45 @@ function compareDemoView(data, form) {
     title: view.title,
     subtitle: custom
       ? `Custom shock: S&P 500 −${values.drop}% after year ${values.crashYear} · ${range}`
-      : `${through ? "DCA through the" : "DCA after the"} ${through ? window.name : window.crash.name} · ${range}`,
+      : picked ? `DCA over custom dates · ${range}`
+        : `${through ? "DCA through the" : "DCA after the"} ${through ? window.name : window.crash.name} · ${range}`,
     plan: view.plan,
     label: view.kind,
     badge: found.map((n) => n.badge).join(" · "),
     chart: view.chart,
-    ranked: rows.map((r) => ({ id: r.id, label: r.label, multiple: r.multiple, roi: cardPct(byId[r.id].roiPct), detail: `Max drop ${r.maxDrawdown} · underwater ${r.underwater.replace(" months", "")} mo` })),
+    ranked: rows.map((r) => ({ id: r.id, label: r.label, multiple: r.multiple, roi: cardPct(byId[r.id].roiPct), detail: `Max drop ${r.maxDrawdown} · underwater ${r.underwater.replace(" months", "")} mo`,
+      benchmark: `vs lump sum ${r.lumpSumShort}: ${r.vsLumpSumShort} (${cardPct(byId[r.id].lumpSum.aheadPct)})` })),
     footer: custom
       ? [
         `Made-up prices: every asset grows ${`${values.growth}`.replace("-", "−")}% a year, ${found.length > 0 ? `then falls (${drops} in full). The plan ends during the crash.` : `falls once (${drops}), then recovers.`}`,
         "Falls and recoveries are scaled from what each asset did after its 2021 high. The next crash may not recover like that one.",
+        `${view.lumpSumNote} Price only: no dividends or fees.`,
         "Not a prediction or financial advice. Underwater: months when the holding was worth less than the money put in."
       ]
       : [
         `Prices: ${creditLine(sources)}. Monthly averages.`,
         "Same buys on the same dates, at each month's average price. Price only: no dividends, fees, spreads or taxes.",
+        view.lumpSumNote,
         "Not a prediction or financial advice. Max drop: between monthly averages. Underwater: months worth less than the money put in."
       ],
     url: `${DEMO_URL.replace(/^https:\/\//, "")}#compare`
   });
-  view.cardFile = `dca-compare-${values.window}-${result.assets.map((a) => a.id).join("-")}.svg`;
+  view.cardFile = `dca-compare-${picked ? `${result.from}-to-${result.to}` : values.window}-${result.assets.map((a) => a.id).join("-")}.svg`;
   view.csvFile = view.cardFile.replace(/\.svg$/, ".csv");
   view.csv = compareCsv(values, result, data);
   return { ok: true, values, result, view };
 }
 
-/** The comparison summary: one row per asset, best final value first, units in the header. */
+/**
+ * The comparison summary: one row per asset, best final value first, units in the header. The
+ * lump-sum columns come last, so the columns before them stay where they were.
+ */
 function compareCsv(values, result, data) {
+  const csvNumber = (x) => x.toFixed(2).replace(/^-(0\.00)$/, "$1"); // never "-0.00"
   const cell = (v) => (/[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
   const header = ["rank", "asset", "scenario", "from", "to", "cadence", "contribution_usd", "buys", "total_invested_usd", "final_value_usd",
-    "multiple", "gain_pct", "max_drawdown_pct", "underwater_months", "months", "average_cost", "average_cost_unit", "price_basis", "source", "license"];
+    "multiple", "gain_pct", "max_drawdown_pct", "underwater_months", "months", "average_cost", "average_cost_unit", "price_basis", "source", "license",
+    "lump_sum_final_value_usd", "lump_sum_gain_pct", "dca_minus_lump_sum_usd", "dca_minus_lump_sum_pct"];
   const byId = Object.fromEntries(result.assets.map((a) => [a.id, a]));
   const lines = result.ranking.map((id, i) => {
     const a = byId[id];
@@ -335,14 +411,16 @@ function compareCsv(values, result, data) {
       values.custom ? "start price = 100" : id === "sp500" ? "index points" : `usd per ${ds.unit}`,
       values.custom ? "illustrative custom shock" : "historical monthly average, price only",
       values.custom ? "none (assumed prices)" : `${ds.source.name} (${ds.license.attribution})`,
-      values.custom ? "none" : ds.license.name].map(cell).join(",");
+      values.custom ? "none" : ds.license.name,
+      a.lumpSum.finalValue.toFixed(2), a.lumpSum.roiPct.toFixed(2), csvNumber(a.lumpSum.ahead), csvNumber(a.lumpSum.aheadPct)].map(cell).join(",");
   });
   return [header.join(","), ...lines].join("\r\n") + "\r\n";
 }
 
 const windowOptions = () => [
   ...Object.entries(WINDOWS).map(([id, w]) => ({ id, name: w.name, range: `${formatMonth(w.from)} – ${formatMonth(w.to)}`, months: monthIndex(w.to) - monthIndex(w.from) + 1 })),
+  { id: RANGE, name: "Custom dates", range: "Pick the months", months: null },
   { id: CUSTOM, name: "Custom shock", range: "Illustrative", months: null }
 ];
 
-module.exports = { ASSET_IDS, DEFAULT_FORM, windowOptions, compareDemoView, compareLink, compareFromHash, formatMonth, spreadLabels };
+module.exports = { ASSET_IDS, DEFAULT_FORM, windowOptions, monthOptions, compareDemoView, compareLink, compareFromHash, formatMonth, spreadLabels };

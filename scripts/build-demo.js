@@ -32,7 +32,7 @@ const COMPARE_DATA_FILE = "compare-data.js";
 const BUNDLE = "demo-core.js";
 const DEMO_DIR = path.join(ROOT, "demo");
 const OUT_DIR = path.join(DEMO_DIR, "dist");
-const STATIC_FILES = ["index.html", "app.js", "simulator.js", "replay.js", "compare.js", "export.js", "tabs.js", "styles.css"];
+const STATIC_FILES = ["index.html", "app.js", "simulator.js", "replay.js", "compare.js", "export.js", "tabs.js", "styles.css", "favicon.svg", "apple-touch-icon.png"];
 const REQUIRE_PATTERN = /\brequire\(\s*(["'])([^"']+)\1\s*\)/g;
 
 const toId = (file) => path.relative(ROOT, file).split(path.sep).join("/");

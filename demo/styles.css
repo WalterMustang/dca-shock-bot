@@ -221,6 +221,7 @@ body {
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .facts a { color: var(--accent); }
+#cmp-sources a { display: inline-flex; align-items: center; min-height: 44px; }
 
 .site-footer { margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
 [hidden] { display: none !important; }
@@ -254,7 +255,7 @@ code { font-size: 0.95em; }
   border-radius: 10px;
 }
 .field input:focus, .field > select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-.field input[aria-invalid="true"] { border-color: var(--error); }
+.field input[aria-invalid="true"], .field > select[aria-invalid="true"] { border-color: var(--error); }
 .hint { color: var(--muted); font-size: 0.9rem; margin: 0.3rem 0 0; }
 .example { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.95em; }
 .note { color: var(--accent); font-size: 0.9rem; margin: 0.2rem 0 0; }
@@ -311,7 +312,8 @@ code { font-size: 0.95em; }
 
 .notes { color: var(--muted); font-size: 0.88rem; }
 .notes p { margin: 0 0 0.6rem; }
-.notes a { color: var(--accent); }
+/* Padding makes a link in running text 44px high to tap without moving the lines around it. */
+.notes a { color: var(--accent); padding: 0.85rem 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .toggle-track, .toggle-track::after { transition: none; }
@@ -340,7 +342,12 @@ code { font-size: 0.95em; }
 .choices legend { font-weight: 600; margin-bottom: 0.3rem; padding: 0; }
 .choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
 .field .choice { position: relative; margin: 0; font-weight: 400; }
-.field .choice input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
+.field .choice input { position: absolute; opacity: 0; }
+/* The invisible input covers its whole box, so the box is the tap target. */
+.field .choice input { inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; cursor: pointer; }
+#cmp-range .field { margin-bottom: 0; }
+#cmp-range .hint { margin-bottom: 0.85rem; }
+.window-grid .choice:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .choice-box {
   display: flex;
   flex-direction: column;
@@ -408,7 +415,8 @@ code { font-size: 0.95em; }
 .cmp-table caption { text-align: left; color: var(--muted); margin-bottom: 0.4rem; }
 .cmp-table th, .cmp-table td { padding: 0.45rem 0.3rem; border-bottom: 1px solid var(--border); text-align: right; vertical-align: top; }
 .cmp-table tbody th { position: sticky; left: 0; background: var(--card); text-align: left; font-weight: 500; color: var(--muted); }
-.cmp-table thead th { white-space: nowrap; }
+.cmp-table thead th, .cmp-table tbody td { white-space: nowrap; }
+.cmp-table .cell-dates { white-space: normal; }
 .cmp-table .strong td { font-size: 1.05rem; font-weight: 700; }
 .cell-detail { display: block; color: var(--muted); font-size: 0.72rem; font-weight: 400; }
 .cmp-share input {
@@ -423,7 +431,9 @@ code { font-size: 0.95em; }
   border-radius: 10px;
 }
 @media (max-width: 460px) {
+  .cmp-table-card { padding-inline: 0.7rem; }
   .cmp-table { font-size: 0.78rem; }
+  .cmp-table tbody th { font-size: 0.74rem; }
   .cmp-table th, .cmp-table td { padding: 0.45rem 0.15rem; }
   .cmp-table .strong td { font-size: 0.95rem; }
   .cmp-table thead .key { display: block; margin: 0 0 0.25rem auto; }

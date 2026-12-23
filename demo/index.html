@@ -6,6 +6,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>DCA Shock Bot demo: Simulator, Coach, Replay and Compare</title>
+  <!-- Without these, browsers ask for /favicon.ico at the domain root. The PNG is for browsers without SVG icons. -->
+  <link rel="icon" href="apple-touch-icon.png" type="image/png" sizes="180x180">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -324,15 +328,30 @@
     <section class="panel" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
       <div class="intro">
         <h2 class="panel-title">⚖️ Compare assets</h2>
-        <p>The same money, on the same dates, into 2 to 4 assets. See what a real crash did to each plan, or test your own shock.</p>
+        <p>The same money, on the same dates, into 2 to 4 assets, next to a lump sum on day one. See what a real crash did to each plan, pick your own dates, or test your own shock.</p>
       </div>
       <p class="cmp-notice" id="cmp-link-problem" role="status" hidden></p>
 
       <form id="cmp-form" class="card form" novalidate>
         <fieldset class="field choices">
           <legend>Window</legend>
-          <div class="choice-grid" id="cmp-windows"></div>
+          <div class="choice-grid window-grid" id="cmp-windows"></div>
         </fieldset>
+        <div id="cmp-range" hidden>
+          <div class="field-pair">
+            <div class="field">
+              <label for="cmp-from">From</label>
+              <select id="cmp-from" aria-describedby="cmp-range-hint cmp-from-error"></select>
+              <p class="error" id="cmp-from-error" aria-live="polite"></p>
+            </div>
+            <div class="field">
+              <label for="cmp-to">To</label>
+              <select id="cmp-to" aria-describedby="cmp-range-hint cmp-to-error"></select>
+              <p class="error" id="cmp-to-error" aria-live="polite"></p>
+            </div>
+          </div>
+          <p class="hint" id="cmp-range-hint"></p>
+        </div>
         <fieldset class="field choices" aria-describedby="cmp-assets-error">
           <legend>Assets <span class="unit">pick 2 to 4</span></legend>
           <div class="choice-grid asset-grid" id="cmp-assets"></div>
@@ -399,6 +418,7 @@
                 <tbody id="cmp-body"></tbody>
               </table>
             </div>
+            <p class="hint" id="cmp-lump-note"></p>
             <p class="hint">Max drawdown: the price's largest fall from an earlier high, between monthly averages. Underwater: months when the holding was worth less than the money put in.</p>
           </article>
 
