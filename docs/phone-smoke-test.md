@@ -53,6 +53,8 @@ Open <https://waltermustang.github.io/dca-shock-bot/#compare> in a new tab.
 
 - [ ] **Compare** is selected, and the chart and the four-column table show without sideways scrolling. S&P 500 is first with `$5,734`, SOL last with `$1,808`.
 - [ ] Tap **2020 COVID shock**: a badge says SOL has no full month of prices before May 2020.
+- [ ] Tap **Custom dates** and set From to **Jun 2020** and To to **Jun 2023**. The title line says 161 buys, and "DCA vs lump sum" for BTC shows `−60.0%` and `−$28,277`.
+- [ ] Set To to **May 2020**: an error under the picker says the range ends before it starts. Then tap **2020 COVID shock** again.
 - [ ] Tap **Download card (PNG)**. You get `dca-compare-covid-btc-eth-sol-sp500.png`, and the ranking and credits are readable.
 
 ## Report
@@ -83,4 +85,4 @@ Screenshots (optional):
 - Name the real browser and device. Desktop phone emulation is useful, but say "emulated"; it does not count as a Safari or iPhone test.
 - Screenshots are optional. Show only the preset plan, and crop out notifications, other tabs and anything personal.
 
-To check a local change instead, run `npm run demo` and use <http://localhost:8080/>, <http://localhost:8080/#coach>, <http://localhost:8080/#replay> and <http://localhost:8080/#compare> on the same computer. The local server does not accept connections from a phone. Mark step 5 "not tested" there: `npm run demo` does not serve the Replay chart file yet, so the chart and its downloads fail.
+To check a local change instead, run `npm run demo` and use <http://localhost:8080/>, <http://localhost:8080/#coach>, <http://localhost:8080/#replay> and <http://localhost:8080/#compare> on the same computer. The local server does not accept connections from a phone.

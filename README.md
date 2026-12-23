@@ -105,31 +105,35 @@ Amounts have two decimals, a dot and no thousands separators. The `usd` suffix f
 
 #### Compare assets through a crash
 
-**[Compare](https://waltermustang.github.io/dca-shock-bot/#compare)** puts the same money, on the same dates, into 2 to 4 of BTC, ETH, SOL and the S&P 500, then shows them side by side: a gain or loss chart, and a table with total invested, final value, multiple, max drawdown, months underwater and average cost.
+**[Compare](https://waltermustang.github.io/dca-shock-bot/#compare)** puts the same money, on the same dates, into 2 to 4 of BTC, ETH, SOL and the S&P 500, then shows them side by side: a gain or loss chart, and a table with total invested, final value, multiple, max drawdown, months underwater and average cost. Each DCA result also stands next to a **lump sum**: the same total, all invested on day one.
 
 | Window | Prices | $100 a week, final value ÷ money put in |
 | --- | --- | --- |
 | 2020 COVID shock | Jan 2020 – Dec 2020 | SOL has no full month before May 2020, so with SOL every asset starts there and misses the March 2020 crash |
 | 2022 bear market (default) | Nov 2021 – Dec 2022 | S&P 500 0.94×, ETH 0.64×, BTC 0.62×, SOL 0.30× |
 | 2021–2025 cycle | Jan 2021 – Dec 2025 | SOL 3.42×, BTC 2.19×, S&P 500 1.45×, ETH 1.35× |
+| Custom dates | Any 2 months or more, Jan 2020 – Dec 2025 | Pick the first and last month. With SOL, the earliest start is May 2020 |
 | Custom shock | Illustrative, not real prices | You set the years, crash year, S&P 500 drop and growth |
 
 These windows were picked with hindsight, and so were the assets. They are history, not a prediction.
 
 - **Same start for everyone.** If an asset's history starts after the window does, the comparison starts later for all of them, and a badge says which asset caused it and whether part of the crash is missing.
+- **Custom dates.** The From and To pickers offer only the months that every chosen asset has prices for. A range that ends before it starts, is shorter than 2 months or falls outside the data gives an error next to the picker; no price is ever made up. If you add SOL to a range that starts before May 2020, the comparison starts in May 2020 for every asset, with the same badge as above.
+- **Lump sum.** The same total per asset, all bought on the first buy date (at the first month's average price) and held to the end. "DCA vs lump sum" is the DCA result minus the lump-sum result, in dollars and as a percent of the lump-sum result. Buying in slowly tends to win when prices fall and lose when they rise: with these four assets DCA ended ahead of the lump sum for all of them in the 2022 bear market, and behind for all of them in 2021–2025. A lump sum also needs all the money on day one.
 - **Monthly average prices.** The S&P 500 source publishes only monthly averages, so every asset uses them. "Weekly" means one buy for every Monday in the month, at that month's average price. Results therefore differ a little from Replay: for BTC, 2021 to 2025, Compare gives $57,137 and Replay, on real Monday prices, $56,447. Max drawdown is also measured between monthly averages, so the daily fall was deeper.
-- **Price only.** No dividends, fees, spreads or taxes. Leaving out dividends understates the S&P 500.
+- **Price only.** No dividends, fees, spreads or taxes, for the lump sum too. Leaving out dividends understates the S&P 500.
 - **Custom shock.** Every asset grows at the rate you set. The crash copies each asset's own 2022 fall and recovery, scaled to the S&P 500 drop you choose. ETH and SOL recover only as far as they had by December 2025.
 
-**Download card** saves a 1200×675 PNG or SVG with the window, the plan, the curves and the ranked results, ready to post. **CSV** saves the table. **Copy link** restores the exact comparison, for example [`#compare=bear&assets=btc,eth,sol,sp500&amount=100&cadence=weekly`](https://waltermustang.github.io/dca-shock-bot/#compare=bear&assets=btc,eth,sol,sp500&amount=100&cadence=weekly). Unlike preset links and the private Simulator image, **the card, the CSV and the link contain the buy amount you typed**. All are made in your browser; nothing is uploaded.
+**Download card** saves a 1200×675 PNG or SVG with the window, the plan, the curves, the ranked results and the lump-sum difference, ready to post. **CSV** saves the table. **Copy link** restores the exact comparison, for example [`#compare=bear&assets=btc,eth,sol,sp500&amount=100&cadence=weekly`](https://waltermustang.github.io/dca-shock-bot/#compare=bear&assets=btc,eth,sol,sp500&amount=100&cadence=weekly) or, with custom dates, [`#compare=range&assets=btc,eth,sol,sp500&amount=100&cadence=weekly&from=2020-06&to=2023-06`](https://waltermustang.github.io/dca-shock-bot/#compare=range&assets=btc,eth,sol,sp500&amount=100&cadence=weekly&from=2020-06&to=2023-06). A damaged link is not applied, and the page says so. Unlike preset links and the private Simulator image, **the card, the CSV and the link contain the buy amount you typed**. All are made in your browser; nothing is uploaded.
 
-![Comparison card: BTC, ETH, SOL and the S&P 500 through the 2022 bear market, ranked by final value](docs/sample-compare-card.png)
+![Comparison card: BTC, ETH, SOL and the S&P 500 through the 2022 bear market, ranked by DCA final value, each with its difference from a lump sum](docs/sample-compare-card.png)
 
 The same comparison runs from the command line:
 
 ```sh
 npm run compare                                  # the default: 2022 bear market, all four assets
 npm run compare -- --window cycle --assets btc,sp500 --amount 250 --cadence monthly
+npm run compare -- --from 2020-06 --to 2023-06 --assets btc,sp500   # custom dates
 npm run compare -- --window custom --years 5 --crash-year 1 --drop 20 --growth 7
 npm run compare -- --window bear --svg card.svg --csv summary.csv
 ```
@@ -157,6 +161,7 @@ are bundled as a local file, so opening the built HTML directly still works.
 ![Simulator tab on a phone, light and dark: Copy Bull preset link and Download CSV after editing the preset](docs/demo-simulator-csv-preset-link-phone.png)
 ![Replay tab of the browser demo on a phone: BTC/USD, $100 every Monday, 2021 to 2025](docs/demo-replay-phone.png)
 ![Compare tab of the browser demo on a phone: BTC, ETH, SOL and the S&P 500 through the 2022 bear market](docs/demo-compare-phone.png)
+![Compare with custom dates on a phone: the month pickers, the inline error for a reversed range, and the lump-sum rows in light and dark](docs/demo-compare-custom-dates-phone.png)
 
 More quick tries (the classic simulator and comparison):
 

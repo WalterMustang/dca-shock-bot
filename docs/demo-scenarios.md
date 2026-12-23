@@ -70,7 +70,23 @@ Open [this link](https://waltermustang.github.io/dca-shock-bot/#compare=bear&ass
 | BTC | `$3,771` | `0.62×` | `−72.1%` | 13 of 14 months | `$27,397` |
 | SOL | `$1,808` | `0.30×` | `−94.4%` | 13 of 14 months | `$42.09` |
 
+Against a **lump sum** (the same `$6,100` per asset, all bought in Nov 2021):
+
+| Asset | Lump sum final value | DCA vs lump sum |
+| --- | --- | --- |
+| S&P 500 | `$5,113` (`−16.2%`) | `+$621` (`+12.1%`) |
+| ETH | `$1,697` (`−72.2%`) | `+$2,204` (`+129.9%`) |
+| BTC | `$1,703` (`−72.1%`) | `+$2,069` (`+121.5%`) |
+| SOL | `$340` (`−94.4%`) | `+$1,468` (`+431.4%`) |
+
 Switch to **2020 COVID shock**: a badge says that SOL has no full month of prices before May 2020, so all four start there. Turn SOL off and the badge goes away and the window starts in Jan 2020.
+
+**Custom dates:** open [this link](https://waltermustang.github.io/dca-shock-bot/#compare=range&assets=btc,sp500&amount=100&cadence=weekly&from=2020-06&to=2023-06), or run `npm run compare -- --from 2020-06 --to 2023-06 --assets btc,sp500`. `161` buys, `$16,100` put into each:
+
+| Asset | DCA final value | Lump sum final value | DCA vs lump sum |
+| --- | --- | --- | --- |
+| BTC | `$18,876` | `$47,153` (`+192.9%`) | `−$28,277` (`−60.0%`) |
+| S&P 500 | `$17,596` | `$22,534` (`+40.0%`) | `−$4,938` (`−21.9%`) |
 
 ## Verify from source
 

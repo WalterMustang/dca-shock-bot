@@ -2803,14 +2803,19 @@ test("Demo page: Simulator is the default tab, tabs run Simulator, Coach, Replay
   assert(/id="panel-coach"[^>]*hidden/.test(html) && /id="panel-replay"[^>]*hidden/.test(html) && /id="panel-compare"[^>]*hidden/.test(html), "the other panels are hidden until chosen");
   assert.deepStrictEqual([...html.matchAll(/<section class="panel" id="(panel-[a-z]+)"/g)].map((m) => m[1]), ["panel-simulator", "panel-coach", "panel-replay", "panel-compare"], "panels follow the tab order");
   const assets = [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith("https://t.me/"));
-  assert.deepStrictEqual(assets, ["styles.css", "demo-core.js", "replay-data.js", "compare-data.js", "export.js", "tabs.js", "presets.js", "app.js", "simulator.js", "replay.js", "compare.js"]);
+  assert.deepStrictEqual(assets, ["apple-touch-icon.png", "favicon.svg", "apple-touch-icon.png", "styles.css", "demo-core.js", "replay-data.js", "compare-data.js", "export.js", "tabs.js", "presets.js", "app.js", "simulator.js", "replay.js", "compare.js"]);
   for (const name of assets) assert(demoFs.existsSync(`./demo/${name}`) || ["demo-core.js", "replay-data.js", "compare-data.js", "presets.js"].includes(name), name);
+  // An icon the page names itself, so browsers do not ask for /favicon.ico at the domain root.
+  assert(/<link rel="icon" href="favicon\.svg" type="image\/svg\+xml"/.test(html) && /<link rel="apple-touch-icon" href="apple-touch-icon\.png">/.test(html));
+  const touchIcon = demoFs.readFileSync("./demo/apple-touch-icon.png");
+  assert.deepStrictEqual([touchIcon.toString("latin1", 1, 4), touchIcon.readUInt32BE(16), touchIcon.readUInt32BE(20)], ["PNG", 180, 180]);
+  assert(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/.test(demoFs.readFileSync("./demo/favicon.svg", "utf8")));
   // The page may show images from itself and from blob: URLs it makes (the image preview), nothing else.
   assert(/img-src 'self' blob:;/.test(html) && /default-src 'none'/.test(html) && !/connect-src|data:/.test(html));
   // The built page has exactly those files.
   const { buildDemo } = require("./scripts/build-demo");
   const out = buildDemo(require("path").join(require("os").tmpdir(), `dca-demo-test-${process.pid}`));
-  assert.deepStrictEqual(demoFs.readdirSync(out).sort(), ["app.js", "compare-data.js", "compare.js", "demo-core.js", "export.js", "index.html", "presets.js", "replay-btc-usd-100-weekly-5y.svg", "replay-data.js", "replay.js", "simulator.js", "styles.css", "tabs.js"]);
+  assert.deepStrictEqual(demoFs.readdirSync(out).sort(), ["app.js", "apple-touch-icon.png", "compare-data.js", "compare.js", "demo-core.js", "export.js", "favicon.svg", "index.html", "presets.js", "replay-btc-usd-100-weekly-5y.svg", "replay-data.js", "replay.js", "simulator.js", "styles.css", "tabs.js"]);
   demoFs.rmSync(out, { recursive: true, force: true });
 });
 
@@ -3450,6 +3455,9 @@ test("Compare: buys, value, drawdown, underwater months and average cost on a ha
   assert.strictEqual(a.underwaterMonths, 1); // 150 against 200 in month 2 only
   assert.deepStrictEqual([b.multiple, b.underwaterMonths, b.maxDrawdown.pct], [1, 0, 0], "a flat price breaks even and is never underwater");
   assert.deepStrictEqual(r.ranking, ["a", "b"]);
+  // Lump sum: the same 400 at the first price. a ends where it started, so 400; DCA made 450.
+  assert.deepStrictEqual(a.lumpSum, { month: "2024-01", finalValue: 400, roiPct: 0, ahead: 50, aheadPct: 12.5 });
+  assert.deepStrictEqual([b.lumpSum.finalValue, b.lumpSum.ahead, b.lumpSum.aheadPct], [400, 0, 0], "a flat price: no difference");
   // The number of underwater months does not depend on the amount: here a 0.1% loss in month 2.
   for (const amount of [1, 100, 1e6]) {
     const small = compareEngine.compareAssets([monthly("a", "2024-01", [100, 99.8, 120]), monthly("b", "2024-01", [10, 10, 10])],
@@ -3518,11 +3526,18 @@ test("Compare: the 2022 bear market, pinned results", () => {
     [3, "BTC", "$6,100", "$3,771", "0.62×", "−72.1%", "13 of 14 months", "$27,397"],
     [4, "SOL", "$6,100", "$1,808", "0.30×", "−94.4%", "13 of 14 months", "$42.09"]
   ]);
+  assert.deepStrictEqual(plain(view.rows.map((r) => [r.label, r.lumpSum, r.lumpSumRoi, r.vsLumpSum, r.vsLumpSumPct])), [
+    ["S&P 500", "$5,113", "−16.2%", "+$621", "+12.1%"],
+    ["ETH", "$1,697", "−72.2%", "+$2,204", "+129.9%"],
+    ["BTC", "$1,703", "−72.1%", "+$2,069", "+121.5%"],
+    ["SOL", "$340", "−94.4%", "+$1,468", "+431.4%"]
+  ]);
   const lines = view.csv.trimEnd().split("\r\n");
   assert.strictEqual(lines.length, 5);
   assert(lines[0].startsWith("rank,asset,scenario,from,to,cadence,contribution_usd,buys,total_invested_usd,final_value_usd,multiple,"));
   assert(lines[4].startsWith("4,SOL,bear,2021-11,2022-12,weekly,100.00,61,6100.00,1808.13,0.2964,"));
   assert(lines[4].includes('"Coin Metrics Community Data (Coin Metrics, Inc.)",CC BY-NC 4.0'), "source and license travel with the CSV");
+  assert(lines[0].endsWith(",source,license,lump_sum_final_value_usd,lump_sum_gain_pct,dca_minus_lump_sum_usd,dca_minus_lump_sum_pct"), "new columns come last");
 });
 
 test("Compare custom shock: crash shapes match the 2022 data and the result is labelled illustrative", () => {
@@ -3578,7 +3593,8 @@ test("Compare card: a self-contained SVG with the window, plan, curve, ranked ou
   assert(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1200" height="675"/.test(svg) && svg.endsWith("</svg>\n"));
   for (const text of ["BTC vs ETH vs SOL vs S&amp;P 500", "DCA through the 2022 bear market · Nov 2021 – Dec 2022", "$100 every Monday into each · 61 buys · $6,100 put in per asset",
     "Historical, not a prediction", "0.94×", "0.64×", "0.62×", "0.30×", "Max drop −94.4%", "Coin Metrics, Inc.", "CC BY-NC 4.0", "Robert Shiller", "ODC-PDDL-1.0",
-    "Price only", "waltermustang.github.io/dca-shock-bot/#compare"]) {
+    "Price only", "Ranked by DCA final value", "vs lump sum $5,113: +$621 (+12.1%)", "Lump sum: the same $6,100 per asset, all bought in Nov 2021 at that month's average price",
+    "waltermustang.github.io/dca-shock-bot/#compare"]) {
     assert(svg.includes(text), `card shows ${text}`);
   }
   assert(!/<script|href=|xlink|<image|url\(|@import/i.test(svg) && !/undefined|NaN/.test(svg), "no scripts, outside references or broken values");
@@ -3602,6 +3618,8 @@ test("Compare links: a shared link restores the exact comparison; damaged ones a
   const forms = [
     COMPARE_FORM,
     { window: "cycle", assets: ["btc", "sp500"], amount: "42.5", cadence: "monthly" },
+    { window: "range", assets: ["btc", "eth", "sol", "sp500"], amount: "100", cadence: "weekly", from: "2020-06", to: "2023-06" },
+    { window: "range", assets: ["btc", "sol"], amount: "75", cadence: "monthly", from: "2020-01", to: "2020-06" }, // starts later than asked: keeps the badge
     { window: "custom", assets: ["eth", "sol"], amount: "250", cadence: "weekly", years: "7", crashYear: "2", drop: "33.5", growth: "-4" }
   ];
   for (const form of forms) {
@@ -3628,9 +3646,107 @@ test("Compare links: a shared link restores the exact comparison; damaged ones a
   assert(Compare.compareFromHash(good, data));
   for (const bad of ["", "#compare", "#compare=", "#compare=bear", "#preset=bull", good.replace("bear", "nope"), good.replace("bear", "constructor"), good.replace("btc,eth", "btc"),
     good.replace("btc,eth", "btc,btc"), good.replace("btc,eth", "btc,doge"), good.replace("100", "0"), good.replace("100", "1e9"), good.replace("100", "<b>"), good.replace("weekly", "daily"),
+    `${good}&from=2020-06&to=2023-06`, // dates belong to the custom range only
     `${good}&extra=1`, `${good}&__proto__=1`, `${good}&amount=5`, good.replace("bear", "custom"), `${good}${"0".repeat(300)}`]) {
     assert.strictEqual(Compare.compareFromHash(bad, data), null, bad);
   }
+});
+
+test("Compare custom dates: month limits, clear errors, and the same alignment rule and badge as the other windows", () => {
+  const { Compare, data } = loadDemoCompare();
+  const view = (extra) => Compare.compareDemoView(data, { ...Compare.DEFAULT_FORM, window: "range", ...extra });
+  const errors = (extra) => plain(view(extra).errors || {});
+  assert.deepStrictEqual(plain(Compare.windowOptions().map((w) => w.id)), ["covid", "bear", "cycle", "range", "custom"]);
+
+  // The pickers offer the months every chosen asset has.
+  const months = (assets) => { const m = Compare.monthOptions(data, assets); return [m.length, m[0].value, m[m.length - 1].value]; };
+  assert.deepStrictEqual(months(["btc", "eth", "sol", "sp500"]), [68, "2020-05", "2025-12"]);
+  assert.deepStrictEqual(months(["btc", "sp500"]), [72, "2020-01", "2025-12"]);
+  assert.deepStrictEqual(plain(Compare.monthOptions(data, ["sol"])[0]), { value: "2020-05", label: "May 2020", year: "2020" });
+  assert.deepStrictEqual(compareEngine.sharedMonths([monthly("a", "2024-01", [1, 1, 1]), monthly("b", "2024-03", [1, 1, 1])]), ["2024-03"]);
+  assert.deepStrictEqual(compareEngine.sharedMonths([monthly("a", "2024-01", [1]), monthly("b", "2024-03", [1])]), [], "no overlap");
+
+  // A plain range: exactly those months, nothing about a crash.
+  const r = view({ from: "2020-06", to: "2023-06" });
+  assert.deepStrictEqual([r.result.from, r.result.to, r.result.months.length, r.result.buys, r.view.notices.length], ["2020-06", "2023-06", 37, 161, 0]);
+  assert.strictEqual(r.view.cardFile, "dca-compare-2020-06-to-2023-06-btc-eth-sol-sp500.svg");
+  assert(r.view.card.includes("DCA over custom dates · Jun 2020 – Jun 2023") && r.view.card.includes("Historical, not a prediction") && !/undefined|NaN|crash/.test(r.view.card));
+  assert(r.view.csv.split("\r\n")[1].startsWith("1,SOL,range,2020-06,2023-06,weekly,100.00,161,16100.00,"));
+  // The same dates as a preset window give the same numbers.
+  const bear = Compare.compareDemoView(data, COMPARE_FORM);
+  assert.deepStrictEqual(plain(view({ from: "2021-11", to: "2022-12" }).view.rows), plain(bear.view.rows));
+
+  // Two months are enough; one, a reversed range, an unknown month or a malformed one is not.
+  const two = view({ from: "2025-11", to: "2025-12" });
+  assert.deepStrictEqual([two.ok, two.result.months.length, two.result.assets.length], [true, 2, 4]);
+  assert(!/undefined|NaN/.test(two.view.card));
+  assert.deepStrictEqual(errors({ from: "2020-06", to: "2020-06" }), { to: "A range needs at least 2 months. Pick an end month after Jun 2020." });
+  assert.deepStrictEqual(errors({ from: "2025-12", to: "2025-12" }), { from: "A range needs at least 2 months. Pick a start month before Dec 2025." }, "never asks for a month after the data ends");
+  assert.deepStrictEqual(errors({ from: "2023-06", to: "2020-06" }), { to: "The range ends before it starts. Pick an end month after Jun 2023." });
+  assert.deepStrictEqual(errors({ from: "2019-12", to: "2026-01" }), {
+    from: "There are no prices for Dec 2019. Pick a month from Jan 2020 to Dec 2025.",
+    to: "There are no prices for Jan 2026. Pick a month from Jan 2020 to Dec 2025."
+  });
+  for (const bad of ["", "2020", "2020-6", "2020-13", "2020-06-01", " 2020-06", "<b>", undefined, null, 202006, ["2020-06"]]) {
+    assert.deepStrictEqual(errors({ from: bad, to: "2023-06" }), { from: "Pick a month, written like 2020-06." }, String(bad));
+  }
+  assert.deepStrictEqual(Object.keys(errors({ assets: ["btc"], from: "2023-06", to: "2020-06" })).sort(), ["assets", "to"], "every problem shows at once");
+
+  // A range that starts before SOL does: the same start for everyone, with the badge.
+  const late = view({ from: "2020-01", to: "2020-06" });
+  assert.deepStrictEqual([late.result.from, late.result.to, late.result.assets.length], ["2020-05", "2020-06", 4], "every chosen asset stays in");
+  assert.deepStrictEqual(plain(late.view.notices.map((n) => [n.badge, n.text])), [["SOL data starts May 2020", "SOL has no full month of prices before May 2020, so every asset starts there instead of Jan 2020."]]);
+  assert(late.view.card.includes("SOL data starts May 2020"));
+  assert.strictEqual(late.result.assets[0].lumpSum.month, "2020-05", "the lump sum moves with the start");
+  // Fewer than 2 months with SOL in them: an error, not a made-up price or a dropped asset.
+  assert.deepStrictEqual(errors({ from: "2020-01", to: "2020-05", assets: ["btc", "sol"] }), {
+    to: "Fewer than 2 months from Jan 2020 to May 2020 have prices for BTC and SOL. Pick months from May 2020 to Dec 2025, or leave out SOL."
+  });
+  // The preset windows still leave out an asset with under 3 months.
+  assert.deepStrictEqual(compareEngine.alignWindow([monthly("a", "2020-01", [5, 5, 5, 5]), monthly("b", "2020-03", [5, 5])], { from: "2020-01", to: "2020-04" }).excluded.map((e) => e.id), ["b"]);
+
+  // Links that name a range the page could not have made are refused.
+  const good = "#compare=range&assets=btc,eth&amount=100&cadence=weekly&from=2020-06&to=2023-06";
+  assert(Compare.compareFromHash(good, data));
+  for (const bad of [good.replace("&to=2023-06", ""), good.replace("&from=2020-06&to=2023-06", ""), good.replace("2023-06", "2020-06"), good.replace("2023-06", "2020-05"), good.replace("2020-06", "2019-06"),
+    good.replace("2023-06", "2026-06"), good.replace("2020-06", "2020-6"), good.replace("2020-06", "June"), `${good}&from=2021-01`, `${good}&years=5`, good.replace("btc,eth", "btc,sol").replace("from=2020-06&to=2023-06", "from=2020-01&to=2020-04")]) {
+    assert.strictEqual(Compare.compareFromHash(bad, data), null, bad);
+  }
+});
+
+test("Compare lump sum: the same total at the first buy's price, in every window", () => {
+  const { Compare, data } = loadDemoCompare();
+  const forms = [{ window: "covid" }, { window: "bear" }, { window: "cycle" }, { window: "range", from: "2020-06", to: "2023-06" }, { window: "range", from: "2020-01", to: "2021-02" }];
+  for (const form of forms) {
+    for (const cadence of ["weekly", "monthly"]) {
+      const { result, view } = Compare.compareDemoView(data, { ...Compare.DEFAULT_FORM, ...form, cadence, amount: "250" });
+      for (const a of result.assets) {
+        // Straight from the dataset, not from the engine's own points.
+        const price = (month) => data[a.id].prices.find(([m]) => m === month)[1];
+        const expected = (result.contributed * price(result.to)) / price(result.from);
+        assertClose(a.lumpSum.finalValue, expected, 1e-6 * expected);
+        assert.strictEqual(a.lumpSum.month, result.from);
+        assertClose(a.lumpSum.ahead, a.finalValue - expected, 1e-6 * expected);
+        assertClose(a.lumpSum.aheadPct, (a.finalValue / expected - 1) * 100, 1e-6);
+      }
+      assert(view.card.includes("vs lump sum $") && view.lumpSumNote.startsWith(`Lump sum: the same ${view.invested} per asset, all bought in ${Compare.formatMonth(result.from)} at that month's average price`));
+    }
+  }
+  // Both ways round: buying in slowly wins through the fall and loses through the rise.
+  const ahead = (form) => Compare.compareDemoView(data, { ...Compare.DEFAULT_FORM, ...form }).result.assets.map((a) => Math.sign(a.lumpSum.ahead));
+  assert.deepStrictEqual(plain(ahead({ window: "bear" })), [1, 1, 1, 1]);
+  assert.deepStrictEqual(plain(ahead({ window: "range", from: "2020-06", to: "2021-03" })), [-1, -1, -1, -1]);
+  // The custom shock has one too, on its made-up prices.
+  const shock = Compare.compareDemoView(data, { ...Compare.DEFAULT_FORM, window: "custom" });
+  for (const a of shock.result.assets) assertClose(a.lumpSum.finalValue, (shock.result.contributed * a.points.at(-1).price) / 100, 1e-6);
+  assert(shock.view.card.includes("all bought in month 1 at the starting price"));
+  // Large amounts are shortened where room is short, and exact in the CSV.
+  const big = Compare.compareDemoView(data, { ...COMPARE_FORM, amount: "1000000" }).view;
+  assert.deepStrictEqual([big.rows[0].lumpSum, big.rows[0].lumpSumShort, big.rows[0].vsLumpSumShort], ["$51,132,519", "$51.13M", "+$6.21M"]);
+  assert(big.card.includes("vs lump sum $51.13M: +$6.21M (+12.1%)"));
+  // A difference under a dollar is shown in cents, not as none.
+  const small = Compare.compareDemoView(data, { ...Compare.DEFAULT_FORM, window: "range", from: "2025-11", to: "2025-12", amount: "1", cadence: "monthly" }).view;
+  assert(small.rows.every((row) => /^[+−]\$0\.\d\d$/.test(row.vsLumpSum)), JSON.stringify(small.rows.map((row) => row.vsLumpSum)));
 });
 
 test("Compare command line: the same numbers as the page, and clear errors", () => {
@@ -3644,6 +3760,19 @@ test("Compare command line: the same numbers as the page, and clear errors", () 
   assert.throws(() => compareCli.run(["--window", "nope"], data), /Pick a window/);
   assert.throws(() => compareCli.run(["--constructor", "1"], data), /Unknown option/);
   assert.throws(() => compareCli.run(["--link", "#compare=bear"], data), /not a complete comparison link/);
+  // Custom dates, with the lump sum next to the DCA result.
+  const range = compareCli.run(["--from", "2020-06", "--to", "2023-06", "--assets", "btc,sp500"], data);
+  assert(/BTC vs S&P 500 · Custom dates · Jun 2020 – Jun 2023/.test(range) && /Lump sum: the same \$16,100 per asset, all bought in Jun 2020/.test(range));
+  assert(/DCA final value +Multiple +Lump sum +DCA vs lump sum/.test(range) && /1\. BTC .*\$18,876 +1\.17× +\$47,153 \(\+192\.9%\) +−\$28,277 \(−60\.0%\)/.test(range));
+  assert(range.includes("#compare=range&assets=btc,sp500&amount=100&cadence=weekly&from=2020-06&to=2023-06"));
+  const link = range.trimEnd().split("\n").pop();
+  assert.strictEqual(compareCli.run(["--link", link], data), range, "its own link gives the same output");
+  assert.strictEqual(compareCli.run(["--window", "range", "--from", "2020-06", "--to", "2023-06", "--assets", "btc,sp500"], data), range);
+  assert.throws(() => compareCli.run(["--from", "2020-06"], data), /need --from and --to/);
+  assert.throws(() => compareCli.run(["--window", "range"], data), /need --from and --to/);
+  assert.throws(() => compareCli.run(["--window", "bear", "--from", "2020-06", "--to", "2021-06"], data), /only work with --window range/);
+  assert.throws(() => compareCli.run(["--from", "2023-06", "--to", "2020-06"], data), /to: The range ends before it starts/);
+  assert.throws(() => compareCli.run(["--from", "2018-01", "--to", "2020-06"], data), /from: There are no prices for Jan 2018/);
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

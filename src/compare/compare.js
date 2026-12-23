@@ -55,19 +55,21 @@ function mondaysIn(month) {
  * month win, so all assets are bought on the same dates.
  *
  * @param {Array<{id:string, prices:Array<[string, number]>}>} datasets
- * @param {{from:string, to:string}} window Months, inclusive
+ * @param {{from:string, to:string, minMonths?:number}} window Months, inclusive. An asset with
+ *   fewer than `minMonths` of them is left out.
  * @returns {{from:string|null, to:string|null, included:string[],
  *   late:Array<{id:string, starts:string}>, early:Array<{id:string, ends:string}>,
  *   excluded:Array<{id:string, starts:string, ends:string}>}}
  */
 function alignWindow(datasets, window) {
   const out = { from: null, to: null, included: [], late: [], early: [], excluded: [] };
+  const minMonths = window.minMonths || MIN_MONTHS;
   for (const ds of datasets) {
     const starts = ds.prices[0][0];
     const ends = ds.prices[ds.prices.length - 1][0];
     const from = starts > window.from ? starts : window.from;
     const to = ends < window.to ? ends : window.to;
-    if (monthIndex(to) - monthIndex(from) + 1 < MIN_MONTHS) {
+    if (monthIndex(to) - monthIndex(from) + 1 < minMonths) {
       out.excluded.push({ id: ds.id, starts, ends });
       continue;
     }
@@ -80,7 +82,24 @@ function alignWindow(datasets, window) {
   return out;
 }
 
-/** One asset's DCA over the aligned months. `buys[i]` buys of `amount` at `prices[i]`. */
+/**
+ * The months every one of these assets has prices for, first to last: what a custom date range can
+ * pick from.
+ * @param {Array<{prices:Array<[string, number]>}>} datasets At least one
+ * @returns {string[]}
+ */
+function sharedMonths(datasets) {
+  const from = datasets.map((ds) => ds.prices[0][0]).reduce((a, b) => (b > a ? b : a));
+  const to = datasets.map((ds) => ds.prices[ds.prices.length - 1][0]).reduce((a, b) => (b < a ? b : a));
+  return Array.from({ length: Math.max(0, monthIndex(to) - monthIndex(from) + 1) }, (_, i) => addMonths(from, i));
+}
+
+/**
+ * One asset's DCA over the aligned months: `buys[i]` buys of `amount` at `prices[i]`. `lumpSum` is
+ * the same total put in at once, on the first buy date and at the price of that first buy;
+ * `ahead` is how far the DCA ended above it (negative: below), in money and as a share of the lump
+ * sum's final value.
+ */
 function dcaOver(prices, buys, amount) {
   let units = 0;
   let contributed = 0;
@@ -99,6 +118,7 @@ function dcaOver(prices, buys, amount) {
     return { month, price, contributed, value, roiPct: (value / contributed - 1) * 100 };
   });
   const last = points[points.length - 1];
+  const lumpSumValue = (contributed / prices[0][1]) * last.price;
   return {
     contributed,
     units,
@@ -108,6 +128,13 @@ function dcaOver(prices, buys, amount) {
     averageCost: contributed / units,
     maxDrawdown,
     underwaterMonths,
+    lumpSum: {
+      month: prices[0][0],
+      finalValue: lumpSumValue,
+      roiPct: (lumpSumValue / contributed - 1) * 100,
+      ahead: last.value - lumpSumValue,
+      aheadPct: (last.value / lumpSumValue - 1) * 100
+    },
     points
   };
 }
@@ -119,12 +146,12 @@ function dcaOver(prices, buys, amount) {
  * month's price, so each asset gets the same number of buys and the same money.
  *
  * @param {Array<{id:string, prices:Array<[string, number]>}>} datasets The chosen assets, in order
- * @param {{amount:number, cadence:"weekly"|"monthly", from:string, to:string, buysIn?:(month:string, index:number) => number}} plan
+ * @param {{amount:number, cadence:"weekly"|"monthly", from:string, to:string, minMonths?:number, buysIn?:(month:string, index:number) => number}} plan
  * @returns {{ok:false, error:string, alignment?:object}|{ok:true, from:string, to:string, months:string[],
  *   buys:number, contributed:number, alignment:object, assets:object[], ranking:string[]}}
  */
 function compareAssets(datasets, plan) {
-  const { amount, cadence, from, to } = plan || {};
+  const { amount, cadence, from, to, minMonths = MIN_MONTHS } = plan || {};
   if (!Array.isArray(datasets) || datasets.length < MIN_ASSETS) return { ok: false, error: "Pick at least two assets to compare." };
   if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) return { ok: false, error: "The amount must be a positive number." };
   if (cadence !== "weekly" && cadence !== "monthly") return { ok: false, error: "The cadence must be weekly or monthly." };
@@ -132,10 +159,10 @@ function compareAssets(datasets, plan) {
     const checked = checkMonthlySeries(ds && ds.prices);
     if (!checked.ok) return { ok: false, error: `${ds && ds.id}: ${checked.error}` };
   }
-  const alignment = alignWindow(datasets, { from, to });
+  const alignment = alignWindow(datasets, { from, to, minMonths });
   if (alignment.included.length < MIN_ASSETS) return { ok: false, error: "Fewer than two of these assets have prices in this window.", alignment };
   const count = monthIndex(alignment.to) - monthIndex(alignment.from) + 1;
-  if (count < MIN_MONTHS) return { ok: false, error: "These assets share too few months in this window.", alignment };
+  if (count < minMonths) return { ok: false, error: "These assets share too few months in this window.", alignment };
 
   const months = Array.from({ length: count }, (_, i) => addMonths(alignment.from, i));
   const buysIn = plan.buysIn || (cadence === "weekly" ? mondaysIn : () => 1);
@@ -216,4 +243,4 @@ function compareShock(assets, plan, shock) {
   });
 }
 
-module.exports = { WINDOWS, CRASH_REGIMES, scaledDropPct, shockDatasets, compareShock, MIN_ASSETS, addMonths, monthIndex, checkMonthlySeries, mondaysIn, alignWindow, compareAssets };
+module.exports = { WINDOWS, CRASH_REGIMES, scaledDropPct, shockDatasets, compareShock, MIN_ASSETS, addMonths, monthIndex, checkMonthlySeries, mondaysIn, alignWindow, sharedMonths, compareAssets };
