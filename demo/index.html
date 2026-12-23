@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>DCA Shock Bot demo: Coach, Simulator and Replay</title>
+  <title>DCA Shock Bot demo: Simulator, Coach, Replay and Compare</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -17,6 +17,7 @@
         <button type="button" class="tab" role="tab" id="tab-simulator" aria-controls="panel-simulator" aria-selected="true" data-hash="simulator">📈 Simulator</button>
         <button type="button" class="tab" role="tab" id="tab-coach" aria-controls="panel-coach" aria-selected="false" tabindex="-1" data-hash="coach">🧭 Coach</button>
         <button type="button" class="tab" role="tab" id="tab-replay" aria-controls="panel-replay" aria-selected="false" tabindex="-1" data-hash="replay">🕰️ Replay</button>
+        <button type="button" class="tab" role="tab" id="tab-compare" aria-controls="panel-compare" aria-selected="false" tabindex="-1" data-hash="compare">⚖️ Compare</button>
       </div>
     </header>
 
@@ -320,17 +321,129 @@
       </div>
     </section>
 
+    <section class="panel" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+      <div class="intro">
+        <h2 class="panel-title">⚖️ Compare assets</h2>
+        <p>The same money, on the same dates, into 2 to 4 assets. See what a real crash did to each plan, or test your own shock.</p>
+      </div>
+      <p class="cmp-notice" id="cmp-link-problem" role="status" hidden></p>
+
+      <form id="cmp-form" class="card form" novalidate>
+        <fieldset class="field choices">
+          <legend>Window</legend>
+          <div class="choice-grid" id="cmp-windows"></div>
+        </fieldset>
+        <fieldset class="field choices" aria-describedby="cmp-assets-error">
+          <legend>Assets <span class="unit">pick 2 to 4</span></legend>
+          <div class="choice-grid asset-grid" id="cmp-assets"></div>
+          <p class="error" id="cmp-assets-error" aria-live="polite"></p>
+        </fieldset>
+        <div class="field-pair">
+          <div class="field">
+            <label for="cmp-amount">Buy <span class="unit">USD, per asset</span></label>
+            <input id="cmp-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="cmp-amount-error">
+            <p class="error" id="cmp-amount-error" aria-live="polite"></p>
+          </div>
+          <fieldset class="field segmented">
+            <legend>Cadence</legend>
+            <label><input type="radio" name="cmp-cadence" value="weekly" checked><span>Weekly</span></label>
+            <label><input type="radio" name="cmp-cadence" value="monthly"><span>Monthly</span></label>
+          </fieldset>
+        </div>
+        <div id="cmp-shock" hidden>
+          <div class="field-pair">
+            <div class="field">
+              <label for="cmp-years">Plan length <span class="unit">years</span></label>
+              <input id="cmp-years" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="cmp-years-error">
+              <p class="error" id="cmp-years-error" aria-live="polite"></p>
+            </div>
+            <div class="field">
+              <label for="cmp-crashYear">Crash after <span class="unit">years</span></label>
+              <input id="cmp-crashYear" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="cmp-crashYear-error">
+              <p class="error" id="cmp-crashYear-error" aria-live="polite"></p>
+            </div>
+            <div class="field">
+              <label for="cmp-drop">S&amp;P 500 falls <span class="unit">%</span></label>
+              <input id="cmp-drop" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="cmp-drop-error">
+              <p class="error" id="cmp-drop-error" aria-live="polite"></p>
+            </div>
+            <div class="field">
+              <label for="cmp-growth">Growth <span class="unit">%/yr</span></label>
+              <input id="cmp-growth" type="text" autocomplete="off" spellcheck="false" aria-describedby="cmp-growth-error">
+              <p class="error" id="cmp-growth-error" aria-live="polite"></p>
+            </div>
+          </div>
+          <p class="hint" id="cmp-drops"></p>
+        </div>
+      </form>
+
+      <section class="results" aria-labelledby="cmp-heading">
+        <h3 class="section-label" id="cmp-heading"><span id="cmp-kind-title"></span> <span class="muted">· not a prediction</span></h3>
+        <div id="cmp-output">
+          <div id="cmp-notices" aria-live="polite"></div>
+          <figure class="card chart-card">
+            <figcaption>
+              <span class="replay-title" id="cmp-title"></span>
+              <span class="muted cmp-sub" id="cmp-subtitle"></span>
+              <span class="result-label" id="cmp-chart-caption"></span>
+            </figcaption>
+            <div class="chart cmp-chart" id="cmp-chart" tabindex="0" role="group" aria-label="Chart. Use the left and right arrow keys to read each month."></div>
+            <div class="cmp-readout" id="cmp-readout" aria-live="polite"></div>
+          </figure>
+
+          <article class="card cmp-table-card">
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Side-by-side results">
+              <table class="cmp-table">
+                <caption id="cmp-table-caption"></caption>
+                <thead id="cmp-head"></thead>
+                <tbody id="cmp-body"></tbody>
+              </table>
+            </div>
+            <p class="hint">Max drawdown: the price's largest fall from an earlier high, between monthly averages. Underwater: months when the holding was worth less than the money put in.</p>
+          </article>
+
+          <section class="card cmp-share" aria-labelledby="cmp-share-title">
+            <h3 class="share-title" id="cmp-share-title">Share this comparison</h3>
+            <img class="replay-chart" id="cmp-card" width="1200" height="675" alt="">
+            <div class="downloads">
+              <button type="button" class="button" id="cmp-png">Download card (PNG)</button>
+              <button type="button" class="button secondary" id="cmp-svg">SVG</button>
+              <button type="button" class="button secondary" id="cmp-csv">CSV</button>
+              <button type="button" class="button secondary" id="cmp-copy">🔗 Copy link</button>
+            </div>
+            <p class="note" id="cmp-note" aria-live="polite"></p>
+            <input id="cmp-link" type="text" readonly aria-label="Link to this comparison" hidden>
+            <p class="hint">The card, the CSV and the link show the buy amount you typed. All are made in your browser; nothing is uploaded.</p>
+          </section>
+
+          <details class="card exact" id="cmp-sources-card">
+            <summary>Method and data sources</summary>
+            <p id="cmp-method"></p>
+            <dl class="facts" id="cmp-sources"></dl>
+          </details>
+        </div>
+        <p class="card invalid" id="cmp-invalid" hidden>Fix the highlighted value to see the comparison.</p>
+      </section>
+
+      <div class="notes">
+        <p><strong>Not predictions or financial advice.</strong> Price only: no dividends, fees, spreads, taxes or currency conversion. Leaving out dividends understates the S&amp;P 500, and an index cannot be bought directly.</p>
+        <p id="cmp-license-note">The price data is not MIT licensed. Each source and its license is listed under "Method and data sources"; the crypto data is for non-commercial use, with attribution.</p>
+      </div>
+    </section>
+
     <footer class="notes site-footer">
       <p>Nothing you type is saved or sent anywhere. There is no account, tracking or server, and the charts are drawn in your browser: refresh the page and it starts over.</p>
     </footer>
   </main>
   <script src="demo-core.js"></script>
   <script src="replay-data.js"></script>
+  <script src="compare-data.js"></script>
   <script src="export.js"></script>
   <script src="tabs.js"></script>
   <script src="presets.js"></script>
   <script src="app.js"></script>
   <script src="simulator.js"></script>
   <script src="replay.js"></script>
+  <script src="compare.js"></script>
 </body>
 </html>

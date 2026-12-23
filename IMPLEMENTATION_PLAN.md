@@ -95,7 +95,9 @@ Acceptance criteria:
 
 #### Compare two assets in Historical Replay ([#113](https://github.com/WalterMustang/dca-shock-bot/issues/113))
 
-**Blocked by:**
+**Update (2026-12-23):** the **Compare** tab covers this on monthly average prices (BTC, ETH, SOL, S&P 500), with one buy per Monday at the month's average for "weekly". It is separate from Replay, which keeps its weekly prices. What is still open here is a comparison on weekly prices.
+
+**Weekly version blocked by:**
 - A second approved USD dataset: at least one of those proposed in [#106](https://github.com/WalterMustang/dca-shock-bot/issues/106) (gold) or [#109](https://github.com/WalterMustang/dca-shock-bot/issues/109) (global equity ETF).
 - An agreed weekly buy convention from [#110](https://github.com/WalterMustang/dca-shock-bot/issues/110).
 

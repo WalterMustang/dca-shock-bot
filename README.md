@@ -76,7 +76,7 @@ Nominal values: no inflation, fees or taxes. Currency is a display setting, not 
 
 ### Browser demo (no Telegram)
 
-[Open the live demo](https://waltermustang.github.io/dca-shock-bot/). `demo/` is a static, mobile-friendly page with three tabs: **Simulator** (the default), **Coach** ([`#coach`](https://waltermustang.github.io/dca-shock-bot/#coach)) and **Replay** ([`#replay`](https://waltermustang.github.io/dca-shock-bot/#replay)); each can be linked directly. **Coach** runs this same Coach example in the browser: edit the goal, monthly amount and years, and toggle the crash scenario. It shows the projected balance, the gap to the goal and the monthly amount needed to the cent, using the selected scenario's assumptions (Coach's defaults for the CHF example). Results are illustrative. There is no backend, account, API key, analytics or saved plan.
+[Open the live demo](https://waltermustang.github.io/dca-shock-bot/). `demo/` is a static, mobile-friendly page with four tabs: **Simulator** (the default), **Coach** ([`#coach`](https://waltermustang.github.io/dca-shock-bot/#coach)), **Replay** ([`#replay`](https://waltermustang.github.io/dca-shock-bot/#replay)) and **Compare** ([`#compare`](https://waltermustang.github.io/dca-shock-bot/#compare)); each can be linked directly. **Coach** runs this same Coach example in the browser: edit the goal, monthly amount and years, and toggle the crash scenario. It shows the projected balance, the gap to the goal and the monthly amount needed to the cent, using the selected scenario's assumptions (Coach's defaults for the CHF example). Results are illustrative. There is no backend, account, API key, analytics or saved plan.
 
 ```sh
 npm run build:demo   # writes demo/dist/
@@ -103,7 +103,40 @@ Amounts have two decimals, a dot and no thousands separators. The `usd` suffix f
 
 **[Replay](https://waltermustang.github.io/dca-shock-bot/#replay)** is historical, not illustrative: it replays $100 of BTC/USD bought every Monday from 4 Jan 2021 to 29 Dec 2025 (261 buys) on real past prices, price only, and offers the chart as an SVG or PNG download stating the dates, amount, data source, result and demo URL. The prices are [Coin Metrics Community Data](https://github.com/coinmetrics/data) at a pinned commit and are **not MIT licensed**: they are CC BY-NC 4.0 (non-commercial, with attribution). See [data/replay/README.md](data/replay/README.md) for the license, the import command and how to add another dataset; the replay logic in `src/replay/` does not depend on any one dataset.
 
-You can also open `demo/dist/index.html` directly (PNG export needs http(s); from a file the SVG download still works). Coach and Simulator use the bot's own calculations, and the charts are drawn in the browser: `scripts/build-demo.js` bundles `src/coach/core.js`, `src/sim/demo.js`, `src/replay/demo.js` and the `src/` modules they need, never `index.js` or Telegraf. It also writes `replay-data.js` from `data/replay/` and the downloadable replay chart. For exact inputs and expected outputs across Simulator and Replay, see [Reproducible demo scenarios](docs/demo-scenarios.md).
+#### Compare assets through a crash
+
+**[Compare](https://waltermustang.github.io/dca-shock-bot/#compare)** puts the same money, on the same dates, into 2 to 4 of BTC, ETH, SOL and the S&P 500, then shows them side by side: a gain or loss chart, and a table with total invested, final value, multiple, max drawdown, months underwater and average cost.
+
+| Window | Prices | $100 a week, final value ÷ money put in |
+| --- | --- | --- |
+| 2020 COVID shock | Jan 2020 – Dec 2020 | SOL has no full month before May 2020, so with SOL every asset starts there and misses the March 2020 crash |
+| 2022 bear market (default) | Nov 2021 – Dec 2022 | S&P 500 0.94×, ETH 0.64×, BTC 0.62×, SOL 0.30× |
+| 2021–2025 cycle | Jan 2021 – Dec 2025 | SOL 3.42×, BTC 2.19×, S&P 500 1.45×, ETH 1.35× |
+| Custom shock | Illustrative, not real prices | You set the years, crash year, S&P 500 drop and growth |
+
+These windows were picked with hindsight, and so were the assets. They are history, not a prediction.
+
+- **Same start for everyone.** If an asset's history starts after the window does, the comparison starts later for all of them, and a badge says which asset caused it and whether part of the crash is missing.
+- **Monthly average prices.** The S&P 500 source publishes only monthly averages, so every asset uses them. "Weekly" means one buy for every Monday in the month, at that month's average price. Results therefore differ a little from Replay: for BTC, 2021 to 2025, Compare gives $57,137 and Replay, on real Monday prices, $56,447. Max drawdown is also measured between monthly averages, so the daily fall was deeper.
+- **Price only.** No dividends, fees, spreads or taxes. Leaving out dividends understates the S&P 500.
+- **Custom shock.** Every asset grows at the rate you set. The crash copies each asset's own 2022 fall and recovery, scaled to the S&P 500 drop you choose. ETH and SOL recover only as far as they had by December 2025.
+
+**Download card** saves a 1200×675 PNG or SVG with the window, the plan, the curves and the ranked results, ready to post. **CSV** saves the table. **Copy link** restores the exact comparison, for example [`#compare=bear&assets=btc,eth,sol,sp500&amount=100&cadence=weekly`](https://waltermustang.github.io/dca-shock-bot/#compare=bear&assets=btc,eth,sol,sp500&amount=100&cadence=weekly). Unlike preset links and the private Simulator image, **the card, the CSV and the link contain the buy amount you typed**. All are made in your browser; nothing is uploaded.
+
+![Comparison card: BTC, ETH, SOL and the S&P 500 through the 2022 bear market, ranked by final value](docs/sample-compare-card.png)
+
+The same comparison runs from the command line:
+
+```sh
+npm run compare                                  # the default: 2022 bear market, all four assets
+npm run compare -- --window cycle --assets btc,sp500 --amount 250 --cadence monthly
+npm run compare -- --window custom --years 5 --crash-year 1 --drop 20 --growth 7
+npm run compare -- --window bear --svg card.svg --csv summary.csv
+```
+
+`--link <url>` runs a copied link and `--json` prints the numbers. The BTC, ETH and SOL prices are CC BY-NC 4.0 (non-commercial); sources, licenses and rebuild commands are in [data/replay/README.md](data/replay/README.md#monthly-data-for-compare).
+
+You can also open `demo/dist/index.html` directly (PNG export needs http(s); from a file the SVG download still works). Coach and Simulator use the bot's own calculations, and the charts are drawn in the browser: `scripts/build-demo.js` bundles `src/coach/core.js`, `src/sim/demo.js`, `src/replay/demo.js`, `src/compare/demo.js` and the `src/` modules they need, never `index.js` or Telegraf. It also writes `replay-data.js` and `compare-data.js` from `data/replay/` and the downloadable replay chart. For exact inputs and expected outputs across Simulator, Replay and Compare, see [Reproducible demo scenarios](docs/demo-scenarios.md).
 
 #### Customize Coach presets in a fork
 
@@ -123,6 +156,7 @@ are bundled as a local file, so opening the built HTML directly still works.
 ![Simulator tab of the browser demo on a phone, with a crash and the no-crash overlay](docs/demo-simulator-phone.png)
 ![Simulator tab on a phone, light and dark: Copy Bull preset link and Download CSV after editing the preset](docs/demo-simulator-csv-preset-link-phone.png)
 ![Replay tab of the browser demo on a phone: BTC/USD, $100 every Monday, 2021 to 2025](docs/demo-replay-phone.png)
+![Compare tab of the browser demo on a phone: BTC, ETH, SOL and the S&P 500 through the 2022 bear market](docs/demo-compare-phone.png)
 
 More quick tries (the classic simulator and comparison):
 
@@ -400,4 +434,4 @@ I built DCA Shock Bot to combine financial modeling with a Telegram-first experi
 - Charts rendered in chat from QuickChart URLs.
 - A production-friendly setup: environment-variable config and a Docker image, with no database.
 
-Released under the [MIT License](LICENSE). The historical price data in `data/replay/` (and the demo's `replay-data.js` and replay chart built from it) is not covered by the MIT License: it is Coin Metrics Community Data under CC BY-NC 4.0. See [data/replay/README.md](data/replay/README.md).
+Released under the [MIT License](LICENSE). The historical price data in `data/replay/` (and the demo's `replay-data.js`, `compare-data.js`, replay chart and comparison cards built from it) is not covered by the MIT License. The crypto prices are Coin Metrics Community Data under CC BY-NC 4.0; the S&P 500 series comes from DataHub under ODC-PDDL-1.0. See [data/replay/README.md](data/replay/README.md).
