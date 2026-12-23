@@ -91,8 +91,8 @@ function dcaOver(prices, buys, amount) {
     units += (buys[i] * amount) / price;
     contributed += buys[i] * amount;
     const value = units * price;
-    // A cent of tolerance, so rounding alone never counts as a loss.
-    if (value < contributed - 0.01) underwaterMonths++;
+    // Relative tolerance: rounding alone never counts as a loss, and the count is the same for any amount.
+    if (value < contributed * (1 - 1e-9)) underwaterMonths++;
     if (price > peak[1]) peak = [month, price];
     const pct = (price / peak[1] - 1) * 100;
     if (pct < maxDrawdown.pct) Object.assign(maxDrawdown, { pct, from: peak[0], to: month });

@@ -3450,6 +3450,12 @@ test("Compare: buys, value, drawdown, underwater months and average cost on a ha
   assert.strictEqual(a.underwaterMonths, 1); // 150 against 200 in month 2 only
   assert.deepStrictEqual([b.multiple, b.underwaterMonths, b.maxDrawdown.pct], [1, 0, 0], "a flat price breaks even and is never underwater");
   assert.deepStrictEqual(r.ranking, ["a", "b"]);
+  // The number of underwater months does not depend on the amount: here a 0.1% loss in month 2.
+  for (const amount of [1, 100, 1e6]) {
+    const small = compareEngine.compareAssets([monthly("a", "2024-01", [100, 99.8, 120]), monthly("b", "2024-01", [10, 10, 10])],
+      { amount, cadence: "monthly", from: "2024-01", to: "2024-03" });
+    assert.deepStrictEqual(small.assets.map((x) => x.underwaterMonths), [1, 0], `amount ${amount}`);
+  }
 });
 
 test("Compare: an asset with a later start moves the window for everyone, with a badge", () => {
@@ -3543,6 +3549,18 @@ test("Compare custom shock: crash shapes match the 2022 data and the result is l
   assert(r.view.card.includes("Illustrative, not a prediction") && !r.view.card.includes("Historical"));
   assert(r.view.card.includes("Made-up prices"));
   assert(/illustrative custom shock,none/.test(r.view.csv) && !/Coin Metrics/.test(r.view.csv), "assumed prices are not credited to a data source");
+  const custom = (extra) => Compare.compareDemoView(data, { ...Compare.DEFAULT_FORM, window: "custom", ...extra }).view;
+  // A plan that stops during the crash says so, and does not claim a recovery.
+  assert.deepStrictEqual(plain(r.view.notices), []);
+  const cut = custom({ crashYear: "4" });
+  assert.strictEqual(cut.notices[0].badge, "Plan ends before BTC, ETH and SOL hit their lows");
+  assert(cut.card.includes(cut.notices[0].badge) && cut.card.includes("The plan ends during the crash.") && !cut.card.includes("then recovers"));
+  assert.deepStrictEqual(plain(custom({ crashYear: "4", assets: ["btc", "sp500"] }).notices.map((n) => n.badge)), ["Plan ends before BTC hits its low"]);
+  // Extreme shocks: a fall is never shown as a total loss, and big gains stay short enough for the card and the axis.
+  const deep = custom({ years: "10", crashYear: "0", drop: "60", growth: "30" });
+  assert(/SOL −99\.999%/.test(deep.drops) && !/−100(\.0+)?%/.test(deep.card + deep.drops + JSON.stringify(deep.rows)));
+  assert.strictEqual(deep.rows[0].multiple, "2,381×");
+  assert(deep.card.includes(">+237,976%<") && deep.chart.yTicks.every((t) => t.label.length <= 6), "compact labels");
   const errors = (extra) => Object.keys(Compare.compareDemoView(data, { ...Compare.DEFAULT_FORM, window: "custom", ...extra }).errors || {});
   assert.deepStrictEqual(errors({ crashYear: "5" }), ["crashYear"], "the crash has to start inside the plan");
   assert.deepStrictEqual(errors({ years: "2.5" }), ["years"]);
@@ -3595,6 +3613,14 @@ test("Compare links: a shared link restores the exact comparison; damaged ones a
       assert.deepStrictEqual(plain(restored), form);
       assert.deepStrictEqual(plain(Compare.compareDemoView(data, restored).view), plain(before.view), "same chart, table, card and CSV");
     }
+  }
+  // Values the form accepts but would refuse, or misread, if the link carried them as JavaScript prints them.
+  for (const typed of [{ amount: "100.1250" }, { drop: "20.1250" }, { growth: "-1.1250" }, { growth: "0.0000001" }]) {
+    const { values } = Compare.compareDemoView(data, { ...Compare.DEFAULT_FORM, window: "custom", ...typed });
+    const link = Compare.compareLink(values, PAGE);
+    const restored = Compare.compareFromHash(link.slice(link.indexOf("#")), data);
+    assert(restored, `${JSON.stringify(typed)} survives the link`);
+    assert.deepStrictEqual(plain(Compare.compareDemoView(data, restored).values), plain(values));
   }
   assert(Compare.compareLink(Compare.compareDemoView(data, COMPARE_FORM).values, { protocol: "file:", origin: "null", pathname: "/Users/someone/dist/index.html" })
     .startsWith("https://waltermustang.github.io/dca-shock-bot/#compare=bear&"), "a local file never leaks its path");

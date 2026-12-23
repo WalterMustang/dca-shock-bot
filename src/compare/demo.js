@@ -3,7 +3,7 @@
 // No Node or Telegram APIs: scripts/build-demo.js bundles it for the browser.
 
 const { CURRENCIES, DEMO_URL, LIMITS } = require("../config");
-const { WINDOWS, MIN_ASSETS, monthIndex, compareAssets, compareShock, scaledDropPct } = require("./compare");
+const { WINDOWS, CRASH_REGIMES, MIN_ASSETS, monthIndex, compareAssets, compareShock, scaledDropPct } = require("./compare");
 const { renderCompareCardSvg, spreadLabels } = require("./card");
 const { niceStep } = require("../ui/svg");
 const { parseSimNumber, fieldError, pageBase } = require("../sim/demo");
@@ -32,11 +32,19 @@ const money = (x) => formatting.formatMoney(x, "usd", { CURRENCIES, locale: "en-
 const cents = (x) => formatting.formatMoneyCents(x, "usd", { CURRENCIES, locale: "en-US" });
 /** Prices: cents below 1,000, whole dollars above. */
 const priceText = (x) => (x < 1000 ? cents(x) : money(x));
-/** "+12.3%" or "−4.0%": a real minus sign, and never "−0.0%". */
+/**
+ * "+12.3%" or "−4.0%": a real minus sign, and never "−0.0%". A loss short of everything gets more
+ * decimals instead of rounding to "−100%".
+ */
 function signedPct(x, digits = 1) {
-  const fixed = Math.abs(x).toFixed(digits);
+  let fixed = Math.abs(x).toFixed(digits);
+  for (let d = digits + 1; x > -100 && x < 0 && Number(fixed) === 100 && d <= 8; d++) fixed = Math.abs(x).toFixed(d);
   return `${Number(fixed) === 0 ? "" : x < 0 ? "−" : "+"}${fixed}%`;
 }
+/** "2.77×", or "2,381×" from 100 up, so a huge multiple still fits its column. */
+const multipleText = (x) => `${x < 99.995 ? x.toFixed(2) : x.toLocaleString("en-US", { maximumFractionDigits: 0 })}×`;
+/** The gain on the card, which has less room than the table: whole percents from +100% up. */
+const cardPct = (x) => (x < 100 ? signedPct(x) : `+${x.toLocaleString("en-US", { maximumFractionDigits: 0 })}%`);
 const formatMonth = (m) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 const listOf = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
 
@@ -71,13 +79,23 @@ function readForm(form, data) {
 const COMPARE_HASH = "#compare=";
 
 /**
+ * A number as compareFromHash reads it back: no exponent ("1e-7"), and no lone group of three
+ * decimals ("1.125"), which the form refuses as a possible thousands separator.
+ */
+function linkNumber(value) {
+  const text = String(value);
+  const plain = text.includes("e") ? value.toFixed(20).replace(/\.?0+$/, "") : text;
+  return /^-?\d{1,3}\.\d{3}$/.test(plain) ? `${plain}0` : plain;
+}
+
+/**
  * A link that restores this exact comparison. Unlike the Simulator's preset links it has to carry
  * the plan (amount and cadence), so the page says so next to the button. Nothing else goes in:
  * only the page's origin and path are kept, and a page opened from a file links to the public demo.
  */
 function compareLink(values, page) {
-  const parts = [`${values.window}`, `assets=${values.assets.join(",")}`, `amount=${values.amount}`, `cadence=${values.cadence}`];
-  if (values.custom) for (const field of Object.keys(SHOCK_FIELDS)) parts.push(`${field}=${values[field]}`);
+  const parts = [`${values.window}`, `assets=${values.assets.join(",")}`, `amount=${linkNumber(values.amount)}`, `cadence=${values.cadence}`];
+  if (values.custom) for (const field of Object.keys(SHOCK_FIELDS)) parts.push(`${field}=${linkNumber(values[field])}`);
   return pageBase(page) + COMPARE_HASH + parts.join("&");
 }
 
@@ -135,6 +153,19 @@ function notices(alignment, window, label) {
   return out;
 }
 
+/** The custom shock's notice when the plan stops before every asset has reached its low. */
+function shockNotices(assets, { years, crashYear }) {
+  const months = (years - crashYear) * 12 - 1; // from the high to the plan's last month
+  const cut = assets.filter((ds) => CRASH_REGIMES[ds.id].fallMonths > months);
+  if (cut.length === 0) return [];
+  const names = listOf(cut.map((ds) => ds.label));
+  return [{
+    id: cut[0].id,
+    badge: `Plan ends before ${names} ${cut.length === 1 ? "hits its low" : "hit their lows"}`,
+    text: `The plan ends ${months} months into the crash, before ${names} ${cut.length === 1 ? "reaches its" : "reach their"} full fall, so the results leave out the rest of it and the recovery.`
+  }];
+}
+
 function chartModel(result, label, custom) {
   const values = result.assets.flatMap((a) => a.points.map((p) => p.roiPct));
   const lo = Math.min(0, ...values);
@@ -144,9 +175,11 @@ function chartModel(result, label, custom) {
   const min = Math.floor(lo / step + 0.05) * step;
   const max = Math.max(Math.ceil(hi / step - 0.05) * step, min + step);
   const yTicks = [];
+  // "+60k%" from 10,000% up: longer labels run off the left edge.
+  const tickText = (v) => `${Math.round((max >= 10000 ? v / 1000 : v) * 10) / 10}${max >= 10000 ? "k" : ""}`;
   for (let k = Math.round(min / step); k <= Math.round(max / step); k++) {
     const value = k * step;
-    yTicks.push({ value, label: value === 0 ? "0%" : `${value < 0 ? "−" : "+"}${Math.abs(Math.round(value * 10) / 10)}%` });
+    yTicks.push({ value, label: value === 0 ? "0%" : `${value < 0 ? "−" : "+"}${tickText(Math.abs(value))}%` });
   }
   const count = result.months.length;
   // January and July for short windows, Januaries for long ones; always the first month.
@@ -222,7 +255,7 @@ function compareDemoView(data, form) {
       name: data[id].name,
       invested: money(a.contributed),
       finalValue: money(a.finalValue),
-      multiple: `${a.multiple.toFixed(2)}×`,
+      multiple: multipleText(a.multiple),
       roi: signedPct(a.roiPct),
       gained: a.finalValue >= a.contributed,
       maxDrawdown: signedPct(dd.pct),
@@ -237,7 +270,7 @@ function compareDemoView(data, form) {
   const labels = compared.map((ds) => ds.label);
   const range = custom ? plural(values.years, "year") : `${formatMonth(result.from)} – ${formatMonth(result.to)}`;
   const every = cadence === "weekly" ? (custom ? "every week" : "every Monday") : "every month";
-  const found = custom ? [] : notices(result.alignment, window, label);
+  const found = custom ? shockNotices(compared, values) : notices(result.alignment, window, label);
   // Never "through" a crash the aligned dates do not contain.
   const through = custom || result.from <= window.crash.low;
   const sources = compared.map(sourceNote);
@@ -267,10 +300,10 @@ function compareDemoView(data, form) {
     label: view.kind,
     badge: found.map((n) => n.badge).join(" · "),
     chart: view.chart,
-    ranked: rows.map((r) => ({ id: r.id, label: r.label, multiple: r.multiple, roi: r.roi, detail: `Max drop ${r.maxDrawdown} · underwater ${r.underwater.replace(" months", "")} mo` })),
+    ranked: rows.map((r) => ({ id: r.id, label: r.label, multiple: r.multiple, roi: cardPct(byId[r.id].roiPct), detail: `Max drop ${r.maxDrawdown} · underwater ${r.underwater.replace(" months", "")} mo` })),
     footer: custom
       ? [
-        `Made-up prices: every asset grows ${`${values.growth}`.replace("-", "−")}% a year, falls once (${drops}), then recovers.`,
+        `Made-up prices: every asset grows ${`${values.growth}`.replace("-", "−")}% a year, ${found.length > 0 ? `then falls (${drops} in full). The plan ends during the crash.` : `falls once (${drops}), then recovers.`}`,
         "Falls and recoveries are scaled from what each asset did after its 2021 high. The next crash may not recover like that one.",
         "Not a prediction or financial advice. Underwater: months when the holding was worth less than the money put in."
       ]

@@ -88,7 +88,7 @@
     if (!r.ok) { setText("cmp-drops", ""); return; }
 
     var v = r.view;
-    setText("cmp-drops", custom ? "Each asset falls in proportion to its 2022 fall: " + v.drops + ". They all grow at the same rate and recover as far as they did after 2022, which a real crash may not repeat." : "");
+    setText("cmp-drops", custom ? "Each asset falls in proportion to its 2022 fall: " + v.drops + ". They all grow at the same rate and, if the plan runs long enough, recover as far as they did after 2022, which a real crash may not repeat." : "");
     var notices = el("cmp-notices");
     notices.replaceChildren();
     v.notices.forEach(function (n) {
@@ -144,7 +144,7 @@
 
   function renderSources(v) {
     setText("cmp-method", v.custom
-      ? "Illustrative price paths, not data. Every asset grows at the rate you set. At the crash each one falls, then recovers, over the same number of months and as far as it did after its 2021 high, measured on the data below. ETH and SOL had not regained their highs by December 2025, and do not here."
+      ? "Illustrative price paths, not data. Every asset grows at the rate you set. At the crash each one falls, then recovers, over the same number of months and as far as it did after its 2021 high, measured on the data below. ETH and SOL were still below their 2021 highs in December 2025, so their recovery stops short of the old high here too."
       : "Every asset uses the same rule: the average of its daily prices in each month, because the S&P 500 data is published that way. Weekly means one buy for every Monday in the month, at that month's average. Real purchases happen at other prices.");
     var dl = el("cmp-sources");
     dl.replaceChildren();
@@ -256,6 +256,7 @@
   function clearLinkResult() {
     copyTurn++;
     setText("cmp-note", "");
+    el("cmp-link-problem").hidden = true;
     el("cmp-link").hidden = true;
   }
 
@@ -302,7 +303,11 @@
     if (shared || initial) fillForm(shared || Compare.DEFAULT_FORM);
     clearLinkResult();
     render();
-    if (damaged) setText("cmp-note", "That comparison link is incomplete or out of range, so it was not applied.");
+    if (damaged) {
+      // Above the form: the results below look complete, and are not what was shared.
+      setText("cmp-link-problem", "That comparison link is incomplete or out of range, so it was not applied. What you see below is not the shared comparison.");
+      el("cmp-link-problem").hidden = false;
+    }
   }
   // A comparison link opened, or reached with Back or Forward, while the page is already loaded.
   window.addEventListener("hashchange", function () { openLink(false); });
