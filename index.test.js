@@ -67,6 +67,7 @@ const {
   callbackDecision,
   rememberShareSnapshot,
   getShareSnapshot,
+  buildShareCard,
   shareSnapshots,
   SHARE_SNAPSHOT_TTL_MS,
   trackOwnedReplies,
@@ -582,6 +583,17 @@ test("shared DCA commands round-trip weekly and monthly simulations", () => {
   }
 
   assert.strictEqual(parseDcaCommand("/dca 100 10 8").frequency, "weekly");
+});
+
+test("Share card builds for weekly, monthly and no-crash plans, with a command that reproduces the plan", () => {
+  for (const extra of [{}, { frequency: "monthly", currency: "chf", annualFeePct: 0.2 }, { shockPct: null, shockYear: null }]) {
+    const params = clampParams({ weeklyAmount: 100, years: 10, annualReturnPct: 7, shockPct: -30, shockYear: 3, ...extra });
+    const { msg, twitterUrl } = buildShareCard(params);
+    const command = msg.match(/<code>(\/dca [^<]+)<\/code>/);
+    assert(command, "the message shows the command");
+    assert.strictEqual(simulateDCA(parseDcaCommand(command[1])).finalValue, simulateDCA(params).finalValue);
+    assert(twitterUrl.startsWith("https://twitter.com/intent/tweet?text="));
+  }
 });
 
 test("parseDcaCommand uses defaults for missing params", () => {
@@ -3317,6 +3329,28 @@ function loadSimulatorPage(hash, clipboard) {
     changeHash(next) { location.hash = next; windowListeners.hashchange(); }
   };
 }
+
+test("Simulator page: the chart leaves room for CHF axis labels", () => {
+  const page = loadSimulatorPage("", fakeClipboard());
+  page.el("sim-currency").value = "chf";
+  page.edit("amount", "250");
+  const labels = page.el("sim-chart").children.at(-1).children.filter((n) => /^CHF /.test(n.textContent));
+  assert(labels.length > 2);
+  // About 6.8 units per character at 11px, right-aligned at x.
+  for (const label of labels) assert(label.getAttribute("x") >= label.textContent.length * 6.8, label.textContent);
+});
+
+test("Simulator image: long amounts shrink to fit; usual ones keep their size", () => {
+  const values = (form) => {
+    const svg = imageFor({ ...IMG_FORM, ...form }, { amounts: true }).image.svg;
+    return [...svg.matchAll(/y="574" font-size="(\d+)"[^>]*>([^<]+)</g)].map(([, size, value]) => ({ size: Number(size), value }));
+  };
+  assert(values({}).every((v) => v.size === 28));
+  const long = values({ currency: "chf", amount: "1000000", years: "50" });
+  assert.strictEqual(long.length, 4);
+  // Four columns of 270; the last one also has the 60 margin. About 0.58em per bold character.
+  long.forEach((v, i) => assert(v.size >= 14 && v.size * 0.58 * v.value.length <= (i === 3 ? 330 : 270), `${v.value} at ${v.size}`));
+});
 
 /** A clipboard whose write finishes, at once, when the test calls ok() or fail(). */
 function fakeClipboard() {

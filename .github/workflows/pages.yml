@@ -7,6 +7,8 @@ name: Deploy demo to GitHub Pages
 on:
   push:
     branches: [main]
+    # Nothing in demo/dist comes from docs/ or Markdown, so these changes need no deploy.
+    paths-ignore: ["**/*.md", "docs/**"]
   workflow_dispatch:
 
 # Nothing by default; each job asks for what it needs.

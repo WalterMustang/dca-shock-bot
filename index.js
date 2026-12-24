@@ -2,7 +2,6 @@
 
 const { Telegraf, Markup } = require("telegraf");
 const { randomUUID } = require("crypto");
-const simulationModule = require("./src/sim/simulation");
 const parsingModule = require("./src/parsing/commands");
 const formattingModule = require("./src/ui/formatting");
 const coachCore = require("./src/coach/core");
@@ -449,24 +448,6 @@ function logError(label, err) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Financial Calculations
 // ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Convert annual return percentage to weekly compound rate
- * @param {number} annualPct - Annual return percentage (e.g., 7 for 7%)
- * @returns {number} Weekly rate as decimal
- */
-function weeklyRateFromAnnual(annualPct) {
-  return simulationModule.weeklyRateFromAnnual(annualPct);
-}
-
-/**
- * Convert annual fee percentage to weekly fee factor
- * @param {number} feePct - Annual fee percentage (e.g., 0.5 for 0.5%)
- * @returns {number} Weekly multiplier (e.g., 0.9999 for small fees)
- */
-function weeklyFeeFactorFromAnnual(feePct) {
-  return simulationModule.weeklyFeeFactorFromAnnual(feePct);
-}
 
 /**
  * Validate and clamp simulation parameters to safe ranges
@@ -2007,29 +1988,18 @@ bot.action(/^shockyear:([+-]\d+)$/, async (ctx) => {
   await renderCard(ctx, userId, { ...cur, shockYear: (cur.shockYear || 0) + delta });
 });
 
-bot.action(/^share:([0-9a-f]{32})$/, async (ctx) => {
-  const userId = ctx.from?.id;
-  if (!userId) return;
-  if (isRateLimited(userId, RATE_LIMIT.button)) return;
-
-  const snapshot = getShareSnapshot(ctx.match[1], userId);
-  if (snapshot.status !== "ok") {
-    const message = snapshot.status === "forbidden"
-      ? "Only the person who created this result can share it."
-      : "This result expired. Run a new simulation to share.";
-    try {
-      await ctx.answerCbQuery(message);
-    } catch {}
-    return;
-  }
-  const cur = snapshot.params;
-
+/**
+ * The share message for a finished simulation, with the command that reproduces it.
+ * @param {object} cur Clamped simulation params from a share snapshot
+ * @returns {{msg:string, twitterUrl:string}} HTML message and tweet link
+ */
+function buildShareCard(cur) {
   // Run simulation to get actual results
   const sim = simulateDCA(cur);
   const roi = sim.contributed > 0 ? ((sim.gains / sim.contributed) * 100).toFixed(1) : "0.0";
   const curr = cur.currency || "usd";
 
-  const cmd = buildDcaCommand(cur);
+  const cmd = parsingModule.buildDcaCommand(cur);
 
   const freqLabel = cur.frequency === "monthly" ? "month" : "week";
   const shockInfo = cur.shockPct !== null ? ` with ${cur.shockPct}% crash` : "";
@@ -2054,6 +2024,26 @@ bot.action(/^share:([0-9a-f]{32})$/, async (ctx) => {
     escHtml(`✅ Gains: ${formatMoney(sim.gains, curr)} (${roi}% ROI)`) + `\n` +
     escHtml(`📉 Max Drawdown: ${sim.maxDrawdownPct.toFixed(1)}%`) + `\n\n` +
     `<b>Command:</b>\n<code>${escHtml(cmd)}</code>`;
+
+  return { msg, twitterUrl };
+}
+
+bot.action(/^share:([0-9a-f]{32})$/, async (ctx) => {
+  const userId = ctx.from?.id;
+  if (!userId) return;
+  if (isRateLimited(userId, RATE_LIMIT.button)) return;
+
+  const snapshot = getShareSnapshot(ctx.match[1], userId);
+  if (snapshot.status !== "ok") {
+    const message = snapshot.status === "forbidden"
+      ? "Only the person who created this result can share it."
+      : "This result expired. Run a new simulation to share.";
+    try {
+      await ctx.answerCbQuery(message);
+    } catch {}
+    return;
+  }
+  const { msg, twitterUrl } = buildShareCard(snapshot.params);
 
   const kb = Markup.inlineKeyboard([
     [Markup.button.url("🐦 Share on Twitter", twitterUrl)],
@@ -2360,7 +2350,6 @@ module.exports = {
   LIMITS,
   RATE_LIMIT,
   FLOOD_LIMIT,
-  GOAL_LIMITS,
   CURRENCIES,
 
   // Utility functions
@@ -2371,13 +2360,13 @@ module.exports = {
 
   // Abuse protection & session lifecycle
   isFlooding,
-  isRateLimited,
   cleanupStaleSessions,
   userState,
   shareSnapshots,
   SHARE_SNAPSHOT_TTL_MS,
   rememberShareSnapshot,
   getShareSnapshot,
+  buildShareCard,
   lastCall,
   floodState,
   resolveBotToken,
@@ -2422,8 +2411,6 @@ module.exports = {
   cancelCoachSession,
 
   // Financial calculations
-  weeklyRateFromAnnual,
-  weeklyFeeFactorFromAnnual,
   clampParams,
 
   // Simulation
@@ -2431,10 +2418,7 @@ module.exports = {
 
   // Parsing
   parseDcaCommand,
-  parseCompareCommand,
-  parseMixShortAllocations,
   normalizeMixAllocations,
-  buildMixSimulationState,
   renderMixSummary,
   mixRunParams,
   buildWelcomeMenu,

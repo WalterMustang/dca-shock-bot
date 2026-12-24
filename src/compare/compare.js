@@ -243,4 +243,4 @@ function compareShock(assets, plan, shock) {
   });
 }
 
-module.exports = { WINDOWS, CRASH_REGIMES, scaledDropPct, shockDatasets, compareShock, MIN_ASSETS, addMonths, monthIndex, checkMonthlySeries, mondaysIn, alignWindow, sharedMonths, compareAssets };
+module.exports = { WINDOWS, CRASH_REGIMES, scaledDropPct, compareShock, MIN_ASSETS, addMonths, monthIndex, checkMonthlySeries, mondaysIn, alignWindow, sharedMonths, compareAssets };

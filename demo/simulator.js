@@ -199,7 +199,8 @@
   function drawChart(v) {
     var box = el("sim-chart");
     box.textContent = "";
-    var W = 360, H = 220, L = 46, R = 18, T = 10, B = 26;
+    // "CHF " needs a wider left margin than "$" or "€", or the axis labels are cut off.
+    var W = 360, H = 220, L = v.symbol.length > 1 ? 64 : 46, R = 18, T = 10, B = 26;
     var data = v.chart;
     var years = Math.max(data.years, data.points[data.points.length - 1].year, 0.0001);
     var step = niceStep(data.max, 4);

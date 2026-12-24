@@ -75,10 +75,14 @@ function renderSimulatorImageSvg(m) {
   });
 
   const colW = (W - 120) / m.stats.length;
+  // Long amounts shrink all the values together, so none runs into the next one or off the image.
+  // About 0.58em per bold character; the last value may also use the margin.
+  const room = (i) => (i === m.stats.length - 1 ? colW + 50 : colW - 16);
+  const statSize = Math.min(28, ...m.stats.map((s, i) => Math.floor(room(i) / (s.value.length * 0.58))));
   m.stats.forEach((s, i) => {
     const sx = 60 + i * colW;
     text(sx, 540, s.label, `font-size="17" fill="${COLORS.muted}"`);
-    text(sx, 574, s.value, `font-size="28" font-weight="700" fill="${COLORS.text}"`);
+    text(sx, 574, s.value, `font-size="${statSize}" font-weight="700" fill="${COLORS.text}"`);
   });
   m.footer.forEach((line, i) => text(60, 612 + i * 22, line, `font-size="15" fill="${COLORS.muted}"`));
   out.push("</svg>");
