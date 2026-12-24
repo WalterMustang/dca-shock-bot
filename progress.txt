@@ -179,3 +179,11 @@
 - `demo/favicon.svg` and `demo/apple-touch-icon.png` stop the /favicon.ico 404. `npm run demo` now serves .svg and .png, so the Replay chart works there too.
 - On phones, Compare controls and source links are at least 44px high. The switches on Simulator and Coach still use a hidden 1px input inside a 44px label.
 - Checked in emulated 390x844 Chromium, not on a real phone.
+
+## Lean cleanup (2026-12-24)
+
+- Removed unused exports and six unreferenced screenshots; README screenshots are now 256-color PNGs at the same size.
+- CI skips docs-only changes, tests a PR once and cancels superseded runs.
+- Demo at 390px: CHF axis labels, breakdown headers and Replay source links fixed. Checked in emulated Chromium only.
+- Added docs/PRODUCT.md, docs/DESIGN.md and docs/verify.md.
+- Fixed the Telegram Share button: it threw because `index.js` called `buildDcaCommand` without its module (since #49).

@@ -68,4 +68,4 @@ function renderReplayChartSvg(c) {
   return out.join("\n") + "\n";
 }
 
-module.exports = { renderReplayChartSvg, compactMoney };
+module.exports = { renderReplayChartSvg };

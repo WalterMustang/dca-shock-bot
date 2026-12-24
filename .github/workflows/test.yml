@@ -1,6 +1,17 @@
 name: Tests
 
-on: [push, pull_request]
+# Pull requests are tested once, by pull_request; push covers main only.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**/*.md", "docs/**"]
+
+# A newer commit on the same PR or branch cancels the older run.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

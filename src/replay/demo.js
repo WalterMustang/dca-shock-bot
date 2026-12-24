@@ -112,4 +112,4 @@ function replayExampleView(data, exampleId) {
   return { ok: true, example, dataset: { id: dataset.id, pair: dataset.pair }, result, view };
 }
 
-module.exports = { replayExampleView, chartFileName, formatDate };
+module.exports = { replayExampleView };

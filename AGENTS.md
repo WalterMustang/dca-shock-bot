@@ -6,7 +6,7 @@ Shared instructions for coding agents (Codex, Claude Code and others). `CLAUDE.m
 
 DCA Shock Bot is a Telegram bot (Telegraf 4, Node 24 per `.nvmrc`) that simulates dollar-cost averaging with market-shock scenarios, ETF comparisons and portfolio mixes. The only runtime dependency is `telegraf`. State is in-memory per user (`userState: Map<userId, object>`, stale sessions cleaned after 5 minutes); no database or external data feeds. Charts are QuickChart.io URLs. Deployed with the `Dockerfile` (or Railway); `BOT_TOKEN` comes from the environment and is validated and redacted (`resolveBotToken`, `redactSecrets`).
 
-Context: `PRD.md`, `APP_FLOW.md`, `IMPLEMENTATION_PLAN.md`; `lessons.md` lists known pitfalls; `progress.txt` is the session log.
+Start with `docs/PRODUCT.md`, `docs/DESIGN.md` and `docs/verify.md`. Context: `PRD.md`, `APP_FLOW.md`, `IMPLEMENTATION_PLAN.md`; `lessons.md` lists known pitfalls; `progress.txt` is the session log.
 
 ## Commands
 
@@ -19,7 +19,7 @@ npm run demo        # build, then serve it on http://localhost:8080
 npm run compare -- --window bear --assets btc,sp500  # asset comparison on the command line
 ```
 
-CI (`.github/workflows/test.yml`) runs `npm test`, `npm run build:demo`, `npm audit --audit-level=high` and a Docker build. Run `npm test` before every commit.
+CI (`.github/workflows/test.yml`) runs `npm test`, `npm run build:demo`, `npm audit --audit-level=high` and a Docker build, on pull requests and on pushes to `main`. Changes to only `docs/` or Markdown skip CI, so run `npm test` after editing `README.md` (a test checks its Base example). Run `npm test` before every commit.
 
 ## Layout
 

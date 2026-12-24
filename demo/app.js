@@ -1,5 +1,5 @@
 // DCA Coach browser demo. All numbers come from DcaCoach.coachDemoView (src/coach/core.js,
-// bundled into coach-core.js by scripts/build-demo.js); this file only reads the form and
+// bundled into demo-core.js by scripts/build-demo.js); this file only reads the form and
 // writes text into the page. Nothing is stored or sent.
 (function () {
   "use strict";
