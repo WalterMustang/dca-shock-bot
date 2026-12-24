@@ -3810,7 +3810,6 @@ test("Compare command line: the same numbers as the page, and clear errors", () 
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Summary
 
 const localReplay = require("./scripts/import-replay");
 const fictionalMeta = {
@@ -3868,10 +3867,51 @@ test("Local Replay CLI: dry run, failures and exclusive writes", () => {
     write();
     assert.strictEqual(fs.readFileSync(out, "utf8"), formatDataset(localReplay.importReplay(fictionalCsv, fictionalMeta)));
     assert.throws(write, /EEXIST/);
+    const cli = require("./scripts/replay-quality");
+    assert.match(cli.run(["--help"]).text, /--json/);
+    assert.match(cli.run([out]).text, /Monday UTC close/);
+    const report = cli.run([out, "--json"]);
+    assert.strictEqual(report.status, 0);
+    assert.deepStrictEqual(JSON.parse(report.text).weeklyBuyDates, ["2024-01-01", "2024-01-08"]);
+    assert.deepStrictEqual(cli.run([out, "--json"]), report);
+    assert.strictEqual(fs.readFileSync(out, "utf8"), formatDataset(localReplay.importReplay(fictionalCsv, fictionalMeta)));
   } finally {
     fs.rmSync(dir, { recursive: true });
   }
 });
+
+const historicalQuality = require("./scripts/replay-quality");
+
+test("Quality: report all problems without repairing the series", () => {
+  const ds = localReplay.importReplay(fictionalCsv, fictionalMeta);
+  ds.source.to = "2024-02-05";
+  ds.prices = [["2024-01-22", 2], ["2024-01-01", 1], ["2024-01-22", 3],
+    ["2024-01-29", 0], ["2024-02-30", 4], null];
+  const before = JSON.stringify(ds);
+  const r = historicalQuality.quality(ds);
+  assert.deepStrictEqual([r.expected, r.rows, r.observed, r.usable, r.invalidPrices, r.missing], [6, 6, 3, 1, 2, 3]);
+  assert.deepStrictEqual(r.gaps.map(g => g.length), [2, 1]);
+  assert.deepStrictEqual(r.weeklyBuyDates, ["2024-01-01"]);
+  assert(r.duplicates[0].conflict);
+  assert(r.issues.some(issue => issue.includes("out of order")));
+  assert.strictEqual(JSON.stringify(ds), before);
+});
+
+test("Quality: monthly averages cover every Monday including holidays", () => {
+  const r = historicalQuality.quality({ interval: "monthly", observation: "monthly average",
+    source: { name: "Orb" }, currency: "usd", priceType: "price-only", prices: [["2024-01", 11]] });
+  assert.deepStrictEqual(r.issues, []);
+  assert.match(r.convention, /no Monday closes/);
+  const close = historicalQuality.quality({ interval: "monthly", observation: "Month-end close",
+    source: { name: "Orb" }, currency: "usd", priceType: "price-only", prices: [["2024-01", 11]] });
+  assert.deepStrictEqual(close.weeklyBuyDates, []);
+  assert.match(close.issues.join(), /requires a declared monthly average/);
+  assert(historicalQuality.quality({ interval: "monthly", prices: [[{ toString: null }, 11]] })
+    .issues.includes("Row 1: invalid date"));
+  assert.deepStrictEqual(r.weeklyBuyDates, ["2024-01-01", "2024-01-08", "2024-01-15", "2024-01-22", "2024-01-29"]);
+});
+
+// Summary
 // ─────────────────────────────────────────────────────────────────────────────
 
 console.log("\n" + "─".repeat(60));

@@ -53,3 +53,33 @@ non-commercial terms stay restricted. Before any separate adoption, verify
 primary terms for commercial redistribution and derivatives, attribution,
 pinned provenance, observation timing and maintainer approval (#108).
 Cross-market holidays and common windows still need agreement (#110, #113).
+
+## Read-only quality report
+
+```sh
+node scripts/replay-quality.js --help
+node scripts/replay-quality.js ../orb-usd.json
+node scripts/replay-quality.js ../orb-usd.json --json
+```
+
+Fictional excerpt from the sample above
+
+```text
+Window 2024-01-01 to 2024-01-08 | rows 2 | expected 2 | observed 2 | usable 2 | missing 0
+Invalid prices 0 | duplicates 0 | conflicts 0
+```
+
+Expected periods use source.from and source.to when supplied, otherwise the
+earliest and latest valid dates (outer gaps then unknowable). Observed counts
+distinct valid dates. Missing means absent. Usable dates have a single valid
+pair on schedule. Gaps count consecutive absent weeks or months. Buy dates
+show coverage only. Any runtime rejection still applies to the whole series.
+Replay buys at each observation. Compare buys once per month or once per
+Monday at that month's average, even on holidays. No exact close is implied
+unless the source declares one.
+
+Exit 0 means no data issues, 1 means reported issues, 2 means usage/read
+failure. Rights remain unverified at every exit status.
+
+Monthly observation labels must start with `Monthly average` (case insensitive).
+Other monthly conventions flag an issue and withhold Monday buy dates.

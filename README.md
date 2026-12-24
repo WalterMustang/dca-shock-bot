@@ -101,6 +101,8 @@ Amounts have two decimals, a dot and no thousands separators. The `usd` suffix f
 
 **Copy preset link** (Simulator) copies a link that opens the Base, Bull or Pain preset: [`#preset=base`](https://waltermustang.github.io/dca-shock-bot/#preset=base), [`#preset=bull`](https://waltermustang.github.io/dca-shock-bot/#preset=bull) or [`#preset=pain`](https://waltermustang.github.io/dca-shock-bot/#preset=pain). It holds only the preset's name, never your inputs: after you change a value it still opens the original preset, and the page says so. An unknown name opens the usual default.
 
+Maintainers can [validate local historical data and inspect coverage](docs/historical.md).
+
 **[Replay](https://waltermustang.github.io/dca-shock-bot/#replay)** is historical, not illustrative: it replays $100 of BTC/USD bought every Monday from 4 Jan 2021 to 29 Dec 2025 (261 buys) on real past prices, price only, and offers the chart as an SVG or PNG download stating the dates, amount, data source, result and demo URL. The prices are [Coin Metrics Community Data](https://github.com/coinmetrics/data) at a pinned commit and are **not MIT licensed**: they are CC BY-NC 4.0 (non-commercial, with attribution). See [data/replay/README.md](data/replay/README.md) for the license, the import command and how to add another dataset; the replay logic in `src/replay/` does not depend on any one dataset.
 
 #### Compare assets through a crash
