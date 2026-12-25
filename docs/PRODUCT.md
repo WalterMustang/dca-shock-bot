@@ -11,7 +11,7 @@ Simulator and Coach run the bot's own code from `src/`, so the same inputs give 
 
 ## Illustrative or historical, always labeled
 
-- **Illustrative:** Simulator, Coach, the bot and Compare's custom shock. A constant assumed return with at most one crash.
+- **Illustrative:** Simulator, Coach, the bot, and Compare's custom shock and contribution plans. A constant assumed return with at most one crash.
 - **Historical:** Replay (weekly BTC/USD) and Compare's other windows (monthly averages). Fixed past prices, price only. Gaps are errors, never filled in.
 
 Neither is a prediction or financial advice. Every demo tab, the `/dca` caption and Coach say so. USD, EUR and CHF are display labels; nothing is converted.

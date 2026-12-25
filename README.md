@@ -142,6 +142,18 @@ npm run compare -- --window bear --svg card.svg --csv summary.csv
 
 `--link <url>` runs a copied link and `--json` prints the numbers. The BTC, ETH and SOL prices are CC BY-NC 4.0 (non-commercial); sources, licenses and rebuild commands are in [data/replay/README.md](data/replay/README.md#monthly-data-for-compare).
 
+#### Compare two contribution plans
+
+In **Compare**, switch to **Contribution plans** to see what a different regular amount changes. Plan A and plan B share the cadence, years, assumed return, fee, currency label and crash; only the contribution differs. The example is $100 against $150 a week with the Base assumptions (10 years, 7% a year, a 30% crash in year 3):
+
+| Illustrative result in USD | Plan A: $100 a week | Plan B: $150 a week | B − A |
+| --- | --- | --- | --- |
+| Total contributed | $52,000 | $78,000 | +$26,000 |
+| Projected growth | $14,043 | $21,064 | +$7,021 |
+| Projected ending value | $66,043 | $99,064 | +$33,021 |
+
+**Copy my Simulator plan** fills both plans from the Simulator, so you only need to change plan B. Both plans run the Simulator's own calculation, and a year-by-year table shows the two ending values. Projected growth is the ending value minus the money put in; the simulator has no starting balance. Amounts are in whole units, and growth and differences are worked out from those, so the figures on screen add up (a difference can be one unit away from the same sum on unrounded values). The returns and the crash are assumptions, not expected returns or advice. Nothing from this comparison goes into a link or a file.
+
 You can also open `demo/dist/index.html` directly (PNG export needs http(s); from a file the SVG download still works). Coach and Simulator use the bot's own calculations, and the charts are drawn in the browser: `scripts/build-demo.js` bundles `src/coach/core.js`, `src/sim/demo.js`, `src/replay/demo.js`, `src/compare/demo.js` and the `src/` modules they need, never `index.js` or Telegraf. It also writes `replay-data.js` and `compare-data.js` from `data/replay/` and the downloadable replay chart. For exact inputs and expected outputs across Simulator, Replay and Compare, see [Reproducible demo scenarios](docs/demo-scenarios.md).
 
 #### Customize Coach presets in a fork
@@ -163,6 +175,7 @@ are bundled as a local file, so opening the built HTML directly still works.
 ![Simulator tab on a phone, light and dark: Copy Bull preset link and Download CSV after editing the preset](docs/demo-simulator-csv-preset-link-phone.png)
 ![Replay tab of the browser demo on a phone: BTC/USD, $100 every Monday, 2021 to 2025](docs/demo-replay-phone.png)
 ![Compare tab of the browser demo on a phone: BTC, ETH, SOL and the S&P 500 through the 2022 bear market](docs/demo-compare-phone.png)
+![Compare contribution plans on a phone: $100 against $150 a week, with the difference split into added contributions and projected growth](docs/demo-compare-plans-phone.png)
 ![Compare with custom dates on a phone: the month pickers, the inline error for a reversed range, and the lump-sum rows in light and dark](docs/demo-compare-custom-dates-phone.png)
 
 More quick tries (the classic simulator and comparison):

@@ -3065,7 +3065,7 @@ test("Demo page: Replay has its own #replay tab and panel, hidden until chosen",
   assert(/id="tab-replay"[^>]*aria-controls="panel-replay"[^>]*aria-selected="false"[^>]*data-hash="replay"/.test(html));
   assert(/id="panel-replay"[^>]*hidden/.test(html));
   assert(/CC BY-NC 4\.0/.test(html), "license stated on the page");
-  const replayPanel = html.slice(html.indexOf('id="panel-replay"'), html.indexOf("site-footer"));
+  const replayPanel = html.slice(html.indexOf('id="panel-replay"'), html.indexOf('id="panel-compare"'));
   assert(/Historical result/.test(replayPanel) && !/Illustrative/.test(replayPanel), "Replay is labelled historical, not illustrative");
 });
 
@@ -3807,6 +3807,179 @@ test("Compare command line: the same numbers as the page, and clear errors", () 
   assert.throws(() => compareCli.run(["--window", "bear", "--from", "2020-06", "--to", "2021-06"], data), /only work with --window range/);
   assert.throws(() => compareCli.run(["--from", "2023-06", "--to", "2020-06"], data), /to: The range ends before it starts/);
   assert.throws(() => compareCli.run(["--from", "2018-01", "--to", "2020-06"], data), /from: There are no prices for Jan 2018/);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Compare tab: two contribution plans (plansDemoView in src/sim/demo.js, demo/compare.js)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const PLAN_FORM = {
+  amountA: "100", amountB: "150", cadence: "weekly", years: "10", returnPct: "7", feePct: "0",
+  crash: true, crashSize: "30", crashYear: "3", currency: "usd"
+};
+
+/** A plan as the Simulator tab reads it: the shared settings with that plan's amount. */
+const asSimulatorForm = (form, key) => ({ ...form, amount: form[`amount${key}`], inflationPct: "3" });
+
+/** "+CHF 1,234" or "−$56" back to an exact integer, to add up what is on screen. */
+const planUnits = (text) => {
+  const digits = text.replace(/[^\d]/g, "");
+  assert(/^[+−]?(\$|€|CHF )[\d,]+$/.test(text), `money text: ${text}`);
+  return text.startsWith("−") ? -BigInt(digits) : BigInt(digits);
+};
+
+/** Every sum on screen adds up, and both plans match the Simulator tab for the same inputs. */
+function assertPlansReconcile(Sim, form) {
+  const r = Sim.plansDemoView(form);
+  const label = JSON.stringify(form);
+  assert(r.ok, `${label} ${JSON.stringify(r.errors)}`);
+  const v = r.view;
+  for (const [key, side] of [["A", v.a], ["B", v.b]]) {
+    const sim = Sim.simulatorDemoView(asSimulatorForm(form, key));
+    assert.strictEqual(side.contributed, sim.view.contributed, `${key} contributed ${label}`);
+    assert.strictEqual(side.ending.replace("−", "-"), sim.view.ending, `${key} ending ${label}`);
+    assert.strictEqual(planUnits(side.contributed) + planUnits(side.growth), planUnits(side.ending), `${key} adds up ${label}`);
+  }
+  for (const k of ["contributed", "growth", "ending"]) {
+    assert.strictEqual(planUnits(v.b[k]) - planUnits(v.a[k]), planUnits(v.diff[k]), `${k} difference ${label}`);
+  }
+  assert.strictEqual(planUnits(v.diff.contributed) + planUnits(v.diff.growth), planUnits(v.diff.ending), `split adds up ${label}`);
+  for (const year of v.years) {
+    assert.strictEqual(planUnits(year.b) - planUnits(year.a), planUnits(year.difference), `year ${year.year} ${label}`);
+  }
+  if (v.years.length > 0) {
+    const last = v.years[v.years.length - 1];
+    assert.deepStrictEqual([last.a, last.b, last.difference], [v.a.ending, v.b.ending, v.diff.ending], `last year ${label}`);
+  }
+  // The only simulator input that differs is the contribution.
+  const { weeklyAmount: amountA, ...sharedA } = r.plans.A.params;
+  const { weeklyAmount: amountB, ...sharedB } = r.plans.B.params;
+  assert.deepStrictEqual({ ...sharedA }, { ...sharedB }, `shared settings ${label}`);
+  return r;
+}
+
+test("Contribution plans: $100 against $150 a week for 10 years, split into contributions and growth", () => {
+  const Sim = loadDemoSimulator();
+  const { view } = assertPlansReconcile(Sim, PLAN_FORM);
+  assert.deepStrictEqual({ ...view.a }, { contributed: "$52,000", growth: "$14,043", ending: "$66,043" });
+  assert.deepStrictEqual({ ...view.b }, { contributed: "$78,000", growth: "$21,064", ending: "$99,064" });
+  assert.deepStrictEqual({ ...view.diff }, { contributed: "+$26,000", growth: "+$7,021", ending: "+$33,021" });
+  assert.strictEqual(view.headline, "Plan B ends $33,021 higher than plan A.");
+  assert.strictEqual(view.contributedLabel, "Added contributions");
+  assert.strictEqual(view.years.length, 10);
+  assert.deepStrictEqual({ ...view.years[0] }, { year: 1, partial: false, a: "$5,383", b: "$8,075", difference: "+$2,692" });
+  assert.strictEqual(view.assumptions, "Same for both: 520 weekly contributions over 10 years, 7% a year assumed return, 0% annual fee, a 30% crash in year 3, no starting balance, USD as a label only. Nominal values, no taxes.");
+});
+
+test("Contribution plans: equal plans have no difference", () => {
+  const Sim = loadDemoSimulator();
+  for (const change of [{}, { cadence: "monthly" }, { crash: false, returnPct: "-12", feePct: "1" }, { amountA: "0", amountB: "0" }]) {
+    const { view } = assertPlansReconcile(Sim, { ...PLAN_FORM, amountB: "100", ...change });
+    assert.deepStrictEqual({ ...view.diff }, { contributed: "$0", growth: "$0", ending: "$0" });
+    assert.deepStrictEqual({ ...view.a }, { ...view.b });
+    assert(view.years.every((y) => y.difference === "$0"));
+    assert(view.headline.startsWith("Both plans are the same"), view.headline);
+  }
+  // Different amounts that the whole units cannot tell apart are not called the same plan.
+  const close = assertPlansReconcile(Sim, { ...PLAN_FORM, amountB: "100.01", years: "0.02", crash: false });
+  assert.strictEqual(close.view.diff.ending, "$0");
+  assert.strictEqual(close.view.headline, "Both plans end at the same balance, to the whole unit.");
+});
+
+test("Contribution plans: zero rate, negative return, crash and lower plan B", () => {
+  const Sim = loadDemoSimulator();
+  const flat = assertPlansReconcile(Sim, { ...PLAN_FORM, returnPct: "0", crash: false }).view;
+  assert.deepStrictEqual({ ...flat.b }, { contributed: "$78,000", growth: "$0", ending: "$78,000" });
+  assert.deepStrictEqual({ ...flat.diff }, { contributed: "+$26,000", growth: "$0", ending: "+$26,000" });
+
+  const falling = assertPlansReconcile(Sim, { ...PLAN_FORM, returnPct: "-5" }).view;
+  assert(falling.a.growth.startsWith("−$") && falling.diff.growth.startsWith("−$"), "a loss, and a larger one for the larger plan");
+  assert(planUnits(falling.diff.ending) < planUnits(falling.diff.contributed));
+
+  // The crash hits both plans at the same period, by the same share.
+  const crash = assertPlansReconcile(Sim, PLAN_FORM);
+  assert.strictEqual(crash.plans.A.sim.shockPeriod, 156);
+  assert.strictEqual(crash.plans.B.sim.shockPeriod, 156);
+  assertClose(crash.plans.B.sim.finalValue / crash.plans.A.sim.finalValue, 1.5, 1e-9);
+
+  const lower = assertPlansReconcile(Sim, { ...PLAN_FORM, amountB: "40" }).view;
+  assert.strictEqual(lower.contributedLabel, "Less contributed");
+  assert.strictEqual(lower.diff.contributed, "−$31,200");
+  assert(/^Plan B ends \$[\d,]+ lower than plan A\.$/.test(lower.headline), lower.headline);
+
+  const lost = assertPlansReconcile(Sim, { ...PLAN_FORM, returnPct: "-100", currency: "eur" }).view;
+  assert.deepStrictEqual({ ...lost.b }, { contributed: "€78,000", growth: "−€78,000", ending: "€0" });
+});
+
+test("Contribution plans: monthly cadence, partial and empty horizons, and a zero contribution", () => {
+  const Sim = loadDemoSimulator();
+  const monthly = assertPlansReconcile(Sim, { ...PLAN_FORM, cadence: "monthly", amountA: "400", amountB: "650", currency: "chf" });
+  assert.deepStrictEqual([monthly.view.cadence, monthly.view.a.contributed, monthly.view.b.contributed], ["month", "CHF 48,000", "CHF 78,000"]);
+  assert.strictEqual(monthly.plans.B.sim.series.length, 120);
+
+  const partial = assertPlansReconcile(Sim, { ...PLAN_FORM, years: "2.5" }).view;
+  assert.deepStrictEqual(Array.from(partial.years, (y) => [y.year, y.partial]), [[1, false], [2, false], [3, true]]);
+
+  const none = assertPlansReconcile(Sim, { ...PLAN_FORM, years: "0" }).view;
+  assert.strictEqual(none.years.length, 0);
+  assert.strictEqual(none.diff.ending, "$0");
+
+  const zero = assertPlansReconcile(Sim, { ...PLAN_FORM, amountA: "0" }).view;
+  assert.deepStrictEqual({ ...zero.a }, { contributed: "$0", growth: "$0", ending: "$0" });
+  assert.deepStrictEqual({ ...zero.diff }, { ...zero.b, contributed: "+$78,000", growth: "+$21,064", ending: "+$99,064" });
+
+  const cents = assertPlansReconcile(Sim, { ...PLAN_FORM, amountA: "10.25", amountB: "10,75" });
+  assert.deepStrictEqual([cents.view.amountA, cents.view.amountB], ["$10.25", "$10.75"]);
+  assert.strictEqual(cents.notes.amountB, "Read as 10.75");
+});
+
+test("Contribution plans: the sums add up to the shown unit, at any size", () => {
+  const Sim = loadDemoSimulator();
+  for (const amountA of ["0.5", "1.49", "33.33", "999999"]) {
+    for (const amountB of ["0.51", "7", "1000000"]) {
+      for (const change of [{}, { cadence: "monthly", years: "1" }, { years: "50", returnPct: "200", crash: false }, { years: "50", returnPct: "31", feePct: "5", crashSize: "95", crashYear: "49.5" }]) {
+        assertPlansReconcile(Sim, { ...PLAN_FORM, amountA, amountB, ...change });
+      }
+    }
+  }
+});
+
+test("Contribution plans: invalid input is refused on its own field, and limits are the Simulator's", () => {
+  const Sim = loadDemoSimulator();
+  for (const [field, text] of [["amountA", ""], ["amountA", "-5"], ["amountB", "1,000"], ["amountB", "abc"], ["years", ""], ["returnPct", "7%"], ["feePct", "1e2"], ["crashSize", "x"], ["crashYear", "three"]]) {
+    const r = Sim.plansDemoView({ ...PLAN_FORM, [field]: text });
+    assert.strictEqual(r.ok, false, `${field} ${text}`);
+    assert.deepStrictEqual(Object.keys(r.errors), [field], `${field} ${text}`);
+    assert.strictEqual(r.view, undefined);
+  }
+  assert.deepStrictEqual(Object.keys(Sim.plansDemoView(null).errors).sort(), ["amountA", "amountB", "feePct", "returnPct", "years"]);
+
+  const limited = Sim.plansDemoView({ ...PLAN_FORM, amountB: "5000000", years: "90", crashYear: "3" });
+  assert(limited.ok);
+  assert.strictEqual(limited.plans.B.params.weeklyAmount, LIMITS.weeklyAmount.max);
+  assert.strictEqual(limited.plans.A.params.years, LIMITS.years.max);
+  assert(/^Limited to 1000000/.test(limited.notes.amountB) && !limited.notes.amountA);
+  assert(/^Limited to 50/.test(limited.notes.years));
+
+  // Crash fields are only read while the crash is on.
+  assert(Sim.plansDemoView({ ...PLAN_FORM, crash: false, crashSize: "x", crashYear: "" }).ok);
+  assert.strictEqual(Sim.plansDemoView({ ...PLAN_FORM, currency: "__proto__" }).view.a.contributed, "$52,000");
+});
+
+test("Demo page: contribution plans are a second Compare mode; the asset comparison stays the default", () => {
+  const html = demoFs.readFileSync("./demo/index.html", "utf8");
+  const panel = html.slice(html.indexOf('id="panel-compare"'), html.indexOf("site-footer"));
+  assert(/name="cmp-mode" value="assets"[^>]* checked>/.test(panel) && !/name="cmp-mode" value="plans"[^>]* checked/.test(panel));
+  assert(/<div id="cmp-mode-plans" hidden>/.test(panel));
+  const assets = panel.slice(0, panel.indexOf('id="cmp-mode-plans"'));
+  const plans = panel.slice(panel.indexOf('id="cmp-mode-plans"'));
+  for (const id of ["cmp-form", "cmp-output", "cmp-card", "cmp-license-note"]) assert(assets.includes(`id="${id}"`) && !plans.includes(`id="${id}"`), id);
+  assert(!/Illustrative/.test(assets), "the asset comparison is historical unless the custom shock is picked");
+  assert(/Illustrative comparison <span class="muted">· not a prediction<\/span>/.test(plans));
+  assert(/not an expected return, a prediction or financial advice/.test(plans));
+
+  const js = demoFs.readFileSync("./demo/compare.js", "utf8");
+  assert(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie/.test(js), "no uploads or saved plans");
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

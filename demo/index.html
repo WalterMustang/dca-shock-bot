@@ -326,6 +326,13 @@
     </section>
 
     <section class="panel" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+      <fieldset class="field segmented cmp-modes">
+        <legend>What to compare</legend>
+        <label><input type="radio" name="cmp-mode" value="assets" autocomplete="off" checked><span>Assets</span></label>
+        <label><input type="radio" name="cmp-mode" value="plans" autocomplete="off"><span>Contribution plans</span></label>
+      </fieldset>
+
+      <div id="cmp-mode-assets">
       <div class="intro">
         <h2 class="panel-title">⚖️ Compare assets</h2>
         <p>The same money, on the same dates, into 2 to 4 assets, next to a lump sum on day one. See what a real crash did to each plan, pick your own dates, or test your own shock.</p>
@@ -448,6 +455,144 @@
       <div class="notes">
         <p><strong>Not predictions or financial advice.</strong> Price only: no dividends, fees, spreads, taxes or currency conversion. Leaving out dividends understates the S&amp;P 500, and an index cannot be bought directly.</p>
         <p id="cmp-license-note">The price data is not MIT licensed. Each source and its license is listed under "Method and data sources"; the crypto data is for non-commercial use, with attribution.</p>
+      </div>
+      </div>
+
+      <div id="cmp-mode-plans" hidden>
+        <div class="intro">
+          <h2 class="panel-title">⚖️ Compare contribution plans</h2>
+          <p>What does a different regular contribution change? Plan B is a copy of plan A except for the amount. Both use the same calculation as the Simulator, in your browser. No market data.</p>
+        </div>
+
+        <div class="plan-copy">
+          <button type="button" class="button secondary" id="plan-copy">📋 Copy my Simulator plan</button>
+          <p class="note" id="plan-copy-note" aria-live="polite"></p>
+        </div>
+
+        <form id="plan-form" class="card form" novalidate>
+          <div class="field-pair">
+            <div class="field">
+              <label for="plan-amountA">Plan A <span class="unit" id="plan-amountA-unit">per week</span></label>
+              <input id="plan-amountA" name="amountA" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="plan-amountA-note plan-amountA-error">
+              <p class="note" id="plan-amountA-note" aria-live="polite"></p>
+              <p class="error" id="plan-amountA-error" aria-live="polite"></p>
+            </div>
+            <div class="field">
+              <label for="plan-amountB">Plan B <span class="unit" id="plan-amountB-unit">per week</span></label>
+              <input id="plan-amountB" name="amountB" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="plan-amountB-note plan-amountB-error">
+              <p class="note" id="plan-amountB-note" aria-live="polite"></p>
+              <p class="error" id="plan-amountB-error" aria-live="polite"></p>
+            </div>
+          </div>
+
+          <h3 class="plan-shared">Same for both plans</h3>
+          <fieldset class="field segmented">
+            <legend>Cadence</legend>
+            <label><input type="radio" name="plan-cadence" value="weekly" checked><span>Weekly</span></label>
+            <label><input type="radio" name="plan-cadence" value="monthly"><span>Monthly</span></label>
+          </fieldset>
+          <div class="field-pair">
+            <div class="field">
+              <label for="plan-years">Years</label>
+              <input id="plan-years" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="plan-years-note plan-years-error">
+              <p class="note" id="plan-years-note" aria-live="polite"></p>
+              <p class="error" id="plan-years-error" aria-live="polite"></p>
+            </div>
+            <div class="field">
+              <label for="plan-returnPct">Annual return <span class="unit">%</span></label>
+              <input id="plan-returnPct" type="text" autocomplete="off" spellcheck="false" aria-describedby="plan-returnPct-note plan-returnPct-error">
+              <p class="note" id="plan-returnPct-note" aria-live="polite"></p>
+              <p class="error" id="plan-returnPct-error" aria-live="polite"></p>
+            </div>
+            <div class="field">
+              <label for="plan-feePct">Annual fee <span class="unit">%</span></label>
+              <input id="plan-feePct" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="plan-feePct-note plan-feePct-error">
+              <p class="note" id="plan-feePct-note" aria-live="polite"></p>
+              <p class="error" id="plan-feePct-error" aria-live="polite"></p>
+            </div>
+            <div class="field">
+              <label for="plan-currency">Currency label</label>
+              <select id="plan-currency"></select>
+            </div>
+          </div>
+
+          <label class="toggle" for="plan-crash">
+            <input id="plan-crash" type="checkbox" role="switch">
+            <span class="toggle-track" aria-hidden="true"></span>
+            <span>Add a market crash to both</span>
+          </label>
+          <div class="field-pair" id="plan-crash-fields" hidden>
+            <div class="field">
+              <label for="plan-crashSize">Crash size <span class="unit">% drop</span></label>
+              <input id="plan-crashSize" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="plan-crashSize-note plan-crashSize-error">
+              <p class="note" id="plan-crashSize-note" aria-live="polite"></p>
+              <p class="error" id="plan-crashSize-error" aria-live="polite"></p>
+            </div>
+            <div class="field">
+              <label for="plan-crashYear">In year</label>
+              <input id="plan-crashYear" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="plan-crashYear-note plan-crashYear-error">
+              <p class="note" id="plan-crashYear-note" aria-live="polite"></p>
+              <p class="error" id="plan-crashYear-error" aria-live="polite"></p>
+            </div>
+          </div>
+        </form>
+
+        <section class="results" aria-labelledby="plan-heading">
+          <h3 class="section-label" id="plan-heading">Illustrative comparison <span class="muted">· not a prediction</span></h3>
+          <div id="plan-output">
+            <article class="card result" aria-live="polite">
+              <p class="result-label">Plan B minus plan A <span class="tag">projected ending value</span></p>
+              <p class="big" id="plan-diff-ending"></p>
+              <p id="plan-headline"></p>
+              <dl class="plan-split">
+                <div><dt id="plan-contributed-label">Added contributions</dt><dd id="plan-diff-contributed"></dd></div>
+                <div><dt>Difference in projected growth</dt><dd id="plan-diff-growth"></dd></div>
+              </dl>
+            </article>
+
+            <article class="card">
+              <table class="plan-table">
+                <caption>Side by side, nominal values</caption>
+                <thead>
+                  <tr>
+                    <td></td>
+                    <th scope="col">Plan A <span class="cell-detail" id="plan-head-a"></span></th>
+                    <th scope="col">Plan B <span class="cell-detail" id="plan-head-b"></span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Total contributed</th><td id="plan-a-contributed"></td><td id="plan-b-contributed"></td></tr>
+                  <tr><th scope="row">Projected growth</th><td id="plan-a-growth"></td><td id="plan-b-growth"></td></tr>
+                  <tr class="strong"><th scope="row">Projected ending value</th><td id="plan-a-ending"></td><td id="plan-b-ending"></td></tr>
+                </tbody>
+              </table>
+              <p class="hint">Projected growth is the ending value minus the money put in, so it can be negative.</p>
+              <p class="hint" id="plan-assumptions"></p>
+            </article>
+
+            <details class="card year-breakdown">
+              <summary>Year-by-year ending values</summary>
+              <p id="plan-years-empty" class="muted" hidden>The plans have no completed contribution periods.</p>
+              <table id="plan-years-table">
+                <caption>Projected ending value at the end of each year, nominal</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Year</th>
+                    <th scope="col">Plan A</th>
+                    <th scope="col">Plan B</th>
+                    <th scope="col">B − A</th>
+                  </tr>
+                </thead>
+                <tbody id="plan-years-rows"></tbody>
+              </table>
+            </details>
+          </div>
+          <p class="card invalid" id="plan-invalid" hidden>Fix the highlighted value to see the comparison.</p>
+        </section>
+
+        <div class="notes">
+          <p><strong>Illustrative, not an expected return, a prediction or financial advice.</strong> A constant assumed return, compounded every week or month, with at most one crash. No taxes; fees as you set them. Balances are nominal. The currency is a display label; nothing is converted. Nothing from this comparison is put in a link or a file.</p>
+        </div>
       </div>
     </section>
 

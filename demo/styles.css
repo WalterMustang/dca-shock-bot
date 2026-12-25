@@ -431,6 +431,23 @@ code { font-size: 0.95em; }
   border: 1px solid var(--border);
   border-radius: 10px;
 }
+/* Compare tab: the mode switch and the two contribution plans */
+.cmp-modes { margin: 0.9rem 0 0; }
+.plan-copy { margin-bottom: 0.9rem; }
+.plan-shared { margin: 0.2rem 0 0.6rem; padding-top: 0.75rem; border-top: 1px solid var(--border); font-size: 1rem; }
+.plan-split { margin: 0.6rem 0 0; }
+/* A long amount moves to its own line instead of being squeezed beside its label. */
+.plan-split > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.75rem; margin-top: 0.25rem; }
+.plan-split dt { color: var(--muted); }
+.plan-split dd { margin: 0 0 0 auto; max-width: 100%; font-weight: 600; font-variant-numeric: tabular-nums; }
+#plan-diff-ending, #plan-headline, .plan-split dd, .plan-table td { overflow-wrap: anywhere; }
+.plan-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.plan-table caption { text-align: left; color: var(--muted); margin-bottom: 0.4rem; }
+.plan-table th, .plan-table td { padding: 0.45rem 0.25rem; border-bottom: 1px solid var(--border); text-align: right; vertical-align: top; }
+.plan-table thead td { width: 36%; }
+.plan-table tbody th { text-align: left; font-weight: 500; color: var(--muted); }
+.plan-table .strong td { font-weight: 700; }
+
 @media (max-width: 460px) {
   .cmp-table-card { padding-inline: 0.7rem; }
   .cmp-table { font-size: 0.78rem; }
@@ -442,6 +459,8 @@ code { font-size: 0.95em; }
   .asset-grid .choice-box { font-size: 0.85rem; }
 }
 @media (max-width: 350px) {
+  .cmp-modes span { font-size: 0.85rem; }
+  .plan-table { font-size: 0.82rem; }
   .tab { padding: 0; font-size: 0.75rem; }
   .year-breakdown table { font-size: 0.8rem; }
 }

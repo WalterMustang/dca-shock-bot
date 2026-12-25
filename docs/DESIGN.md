@@ -23,6 +23,7 @@ The browser demo is designed for a 390px phone first. Wider screens get the same
 - The Simulator image is indexed (money put in = 100) and shows no amounts until the visitor turns them on.
 - `#preset=` links carry a built-in preset ID only, never typed values.
 - The CSV, the Compare card and `#compare=` links do contain the typed amounts, and the page says so next to them.
+- Compare's contribution plans put nothing in a link or a file.
 - Nothing is stored: no cookies, local storage or analytics.
 
 ## Paths

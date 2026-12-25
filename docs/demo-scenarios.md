@@ -1,10 +1,11 @@
 # Reproducible Demo Scenarios
 
-Four scenarios you can verify against the [live browser demo](https://waltermustang.github.io/dca-shock-bot/) or a local build (`npm run demo`).
+Five scenarios you can verify against the [live browser demo](https://waltermustang.github.io/dca-shock-bot/) or a local build (`npm run demo`).
 
 - **Scenarios 1 and 2 are hypothetical**: they use constant return and crash assumptions in the **Simulator** tab (`#simulator`) and match the Telegram bot's `/dca` command.
 - **Scenario 3 is historical**: the **Replay** tab (`#replay`) uses pinned weekly BTC/USD prices from 2021 to 2025 (price only; not a prediction).
 - **Scenario 4 is historical**: the **Compare** tab (`#compare`) uses pinned monthly average prices (price only; not a prediction).
+- **Scenario 5 is hypothetical**: **Contribution plans** in the **Compare** tab, with the same assumptions as scenario 2.
 
 ## 1. Simple no-crash plan (Hypothetical — Simulator)
 
@@ -87,6 +88,25 @@ Switch to **2020 COVID shock**: a badge says that SOL has no full month of price
 | --- | --- | --- | --- |
 | BTC | `$18,876` | `$47,153` (`+192.9%`) | `−$28,277` (`−60.0%`) |
 | S&P 500 | `$17,596` | `$22,534` (`+40.0%`) | `−$4,938` (`−21.9%`) |
+
+## 5. $100 against $150 a week (Hypothetical — Compare, Contribution plans)
+
+Open the **Compare** tab and tap **Contribution plans**.
+
+**Inputs** (the values it opens with)
+- Plan A `100`, plan B `150` (`USD`), **Weekly**
+- Years `10`, annual return `7`%, annual fee `0`%
+- Add a market crash to both: **On**, Crash size `30`% drop, In year `3`
+
+**Expected results**
+
+| | Plan A | Plan B | B − A |
+| --- | --- | --- | --- |
+| Total contributed | `$52,000` | `$78,000` | `+$26,000` |
+| Projected growth | `$14,043` | `$21,064` | `+$7,021` |
+| Projected ending value | `$66,043` | `$99,064` | `+$33,021` |
+
+Set plan B to `100`: every difference is `$0`. With plan B back at `150`, turn the crash off and set the return to `0`: growth is `$0` for both plans, and the whole `+$26,000` difference is the added contributions.
 
 ## Verify from source
 
