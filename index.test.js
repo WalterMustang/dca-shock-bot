@@ -173,6 +173,16 @@ test("formatMoney formats numbers correctly", () => {
 
 console.log("\nFinancial Calculations:");
 
+test("formatMoney keeps every digit of a BigInt, and formats numbers as before", () => {
+  const deps = { CURRENCIES, locale: "en-US" };
+  // Past 2^53, a Number would round the last digits away.
+  assert.strictEqual(formattingModule.formatMoney(9007199254740993n, "chf", deps), "CHF 9,007,199,254,740,993");
+  assert.strictEqual(formattingModule.formatMoney(1234n, "eur", deps), "€1,234");
+  assert.strictEqual(formattingModule.formatMoney(1234.5, "usd", deps), "$1,235");
+  assert.strictEqual(formattingModule.formatMoney("1234", "usd", deps), "$1,234");
+  assert.strictEqual(formattingModule.formatMoney(Infinity, "usd", deps), "0");
+});
+
 test("weeklyRateFromAnnual calculates correct compound rate", () => {
   // 7% annual should give ~0.13% weekly
   const weekly7 = weeklyRateFromAnnual(7);

@@ -423,8 +423,8 @@ function plansDemoView(form) {
   if (!plans.A.ok || !plans.B.ok) return { ok: false, errors, notes };
 
   const { params, sim } = plans.A;
-  const symbol = CURRENCIES[params.currency].symbol;
-  const units = (n) => `${n < 0n ? "−" : ""}${symbol}${(n < 0n ? -n : n).toLocaleString("en-US")}`;
+  // The minus sign goes before the symbol: "−$56".
+  const units = (n) => `${n < 0n ? "−" : ""}${formatMoney(n < 0n ? -n : n, params.currency)}`;
   const change = (n) => `${n > 0n ? "+" : ""}${units(n)}`;
   const totals = (result) => {
     const contributed = shownUnits(result.sim.contributed);
