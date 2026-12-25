@@ -423,9 +423,11 @@ function plansDemoView(form) {
   if (!plans.A.ok || !plans.B.ok) return { ok: false, errors, notes };
 
   const { params, sim } = plans.A;
+  // Not a 0n literal: a browser without BigInt could not then parse the bundle, for any tab.
+  const zero = BigInt(0);
   // The minus sign goes before the symbol: "−$56".
-  const units = (n) => `${n < 0n ? "−" : ""}${formatMoney(n < 0n ? -n : n, params.currency)}`;
-  const change = (n) => `${n > 0n ? "+" : ""}${units(n)}`;
+  const units = (n) => `${n < zero ? "−" : ""}${formatMoney(n < zero ? -n : n, params.currency)}`;
+  const change = (n) => `${n > zero ? "+" : ""}${units(n)}`;
   const totals = (result) => {
     const contributed = shownUnits(result.sim.contributed);
     const ending = shownUnits(result.sim.finalValue);
@@ -445,16 +447,18 @@ function plansDemoView(form) {
   });
 
   const samePlan = params.weeklyAmount === plans.B.params.weeklyAmount;
-  let headline = `Plan B ends ${units(diff.ending < 0n ? -diff.ending : diff.ending)} ${diff.ending < 0n ? "lower" : "higher"} than plan A.`;
+  let headline = `Plan B ends ${units(diff.ending < zero ? -diff.ending : diff.ending)} ${diff.ending < zero ? "lower" : "higher"} than plan A.`;
   if (samePlan) headline = "Both plans are the same, so there is no difference. Change plan B's contribution.";
-  else if (diff.ending === 0n) headline = "Both plans end at the same balance, to the whole unit.";
+  else if (diff.ending === zero) headline = "Both plans end at the same balance, to the whole unit.";
 
   const cadence = params.frequency === "monthly" ? "monthly" : "weekly";
+  // "an 8%", "an 11%", "an 80%": the article follows how the number is said.
+  const article = /^(8|1[18](\.|$))/.test(String(Math.abs(params.shockPct))) ? "an" : "a";
   const assumptions = [
     `${plural(sim.series.length, `${cadence} contribution`)} over ${plural(params.years, "year")}`,
     `${minus(params.annualReturnPct)}% a year assumed return`,
     `${params.annualFeePct}% annual fee`,
-    params.shockPct === null ? "no crash" : `a ${Math.abs(params.shockPct)}% crash in year ${params.shockYear}`,
+    params.shockPct === null ? "no crash" : `${article} ${Math.abs(params.shockPct)}% crash in year ${params.shockYear}`,
     "no starting balance",
     `${CURRENCIES[params.currency].code} as a label only`
   ].join(", ");
@@ -470,8 +474,8 @@ function plansDemoView(form) {
       a: format(a, units),
       b: format(b, units),
       diff: format(diff, change),
-      // "Added contributions" would be the wrong name for money plan B does not put in.
-      contributedLabel: diff.contributed < 0n ? "Less contributed" : "Added contributions",
+      // "Added" would be wrong when plan B puts in less, and the minus sign already says which way.
+      contributedLabel: diff.contributed < zero ? "Difference in contributions" : "Added contributions",
       headline,
       assumptions: `Same for both: ${assumptions}. Nominal values, no taxes.`,
       years

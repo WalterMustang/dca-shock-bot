@@ -3911,9 +3911,13 @@ test("Contribution plans: zero rate, negative return, crash and lower plan B", (
   assert.strictEqual(crash.plans.A.sim.shockPeriod, 156);
   assert.strictEqual(crash.plans.B.sim.shockPeriod, 156);
   assertClose(crash.plans.B.sim.finalValue / crash.plans.A.sim.finalValue, 1.5, 1e-9);
+  for (const [crashSize, words] of [["1", "a 1%"], ["8", "an 8%"], ["11", "an 11%"], ["18", "an 18%"], ["30", "a 30%"], ["80", "an 80%"]]) {
+    const { assumptions } = Sim.plansDemoView({ ...PLAN_FORM, crashSize }).view;
+    assert(assumptions.includes(`${words} crash in year 3`), assumptions);
+  }
 
   const lower = assertPlansReconcile(Sim, { ...PLAN_FORM, amountB: "40" }).view;
-  assert.strictEqual(lower.contributedLabel, "Less contributed");
+  assert.strictEqual(lower.contributedLabel, "Difference in contributions");
   assert.strictEqual(lower.diff.contributed, "−$31,200");
   assert(/^Plan B ends \$[\d,]+ lower than plan A\.$/.test(lower.headline), lower.headline);
 
@@ -3987,6 +3991,8 @@ test("Demo page: contribution plans are a second Compare mode; the asset compari
   assert(!/Illustrative/.test(assets), "the asset comparison is historical unless the custom shock is picked");
   assert(/Illustrative comparison <span class="muted">· not a prediction<\/span>/.test(plans));
   assert(/not an expected return, a prediction or financial advice/.test(plans));
+  // Otherwise a browser can bring back a control's old value after the results were already drawn.
+  for (const tag of plans.match(/<(input|select)\b[^>]*>/g)) assert(tag.includes('autocomplete="off"'), tag);
 
   const js = demoFs.readFileSync("./demo/compare.js", "utf8");
   assert(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie/.test(js), "no uploads or saved plans");

@@ -488,8 +488,8 @@
           <h3 class="plan-shared">Same for both plans</h3>
           <fieldset class="field segmented">
             <legend>Cadence</legend>
-            <label><input type="radio" name="plan-cadence" value="weekly" checked><span>Weekly</span></label>
-            <label><input type="radio" name="plan-cadence" value="monthly"><span>Monthly</span></label>
+            <label><input type="radio" name="plan-cadence" value="weekly" autocomplete="off" checked><span>Weekly</span></label>
+            <label><input type="radio" name="plan-cadence" value="monthly" autocomplete="off"><span>Monthly</span></label>
           </fieldset>
           <div class="field-pair">
             <div class="field">
@@ -512,12 +512,12 @@
             </div>
             <div class="field">
               <label for="plan-currency">Currency label</label>
-              <select id="plan-currency"></select>
+              <select id="plan-currency" autocomplete="off"></select>
             </div>
           </div>
 
           <label class="toggle" for="plan-crash">
-            <input id="plan-crash" type="checkbox" role="switch">
+            <input id="plan-crash" type="checkbox" role="switch" autocomplete="off">
             <span class="toggle-track" aria-hidden="true"></span>
             <span>Add a market crash to both</span>
           </label>
