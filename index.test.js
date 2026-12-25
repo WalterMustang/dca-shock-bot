@@ -3810,6 +3810,107 @@ test("Compare command line: the same numbers as the page, and clear errors", () 
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+
+const localReplay = require("./scripts/import-replay");
+const fictionalMeta = {
+  name: "Orb", unit: "ORB", currency: "USD", frequency: "weekly", calendar: "24/7",
+  priceType: "price-only", measure: "close", from: "2024-01-01", to: "2024-01-08",
+  dateColumn: "day", priceColumn: "value", currencyColumn: "quote",
+  source: "Observatory", url: "https://example.invalid", file: "sample.csv", revision: "v1",
+  license: "unknown", licenseUrl: "unknown", attribution: "Observatory"
+};
+const fictionalCsv = "day,value,quote\n2024-01-01,10,USD\n2024-01-08,12.50,USD";
+
+test("Local Replay: equivalent CSV, complete daily sampling and restricted provenance", () => {
+  const convert = (csv, changes) => localReplay.importReplay(csv, { ...fictionalMeta, ...changes });
+  const ds = convert(fictionalCsv);
+  assert.strictEqual(ds.publication, "restricted");
+  assert.strictEqual(convert(fictionalCsv, { license: "CC BY-NC" }).publication, "restricted");
+  assert.strictEqual(formatDataset(ds), formatDataset(convert(
+    '\uFEFFquote,day,value\r\nUSD,"2024-01-01",10.0\r\nUSD,2024-01-08,12.5\r\n')));
+  const daily = "day,value,quote\n" + Array.from({ length: 8 }, (_, i) =>
+    replayAddDays(fictionalMeta.from, i) + ",1,USD").join("\n");
+  assert.deepStrictEqual(convert(daily, { frequency: "daily" }).prices, [["2024-01-01", 1], ["2024-01-08", 1]]);
+  assert.throws(() => convert(fictionalCsv, { frequency: "daily" }), /2024-01-02/);
+  for (const changes of [{ source: "" }, { license: null }, { calendar: "NYSE" }, { measure: "average" },
+    { to: "2024-01-15" }, { from: "2024-01-02" }, { priceColumn: "day" }]) {
+    assert.throws(() => convert(fictionalCsv, changes));
+  }
+});
+
+test("Local Replay: reject malformed, ambiguous or conflicting rows", () => {
+  for (const value of ["0", "-1", "", "Infinity", "0x10", "1e309", "1,2", '"1']) {
+    assert.throws(() => localReplay.importReplay(fictionalCsv.replace("10", value), fictionalMeta));
+  }
+  for (const date of ["2024-02-30", "2024-01-08T00:00:00", "2024-01-08T23:00:00-05:00",
+    "2024-01-01", "2023-12-25", "2024-01-09"]) {
+    assert.throws(() => localReplay.importReplay(fictionalCsv.replace("2024-01-08", date), fictionalMeta));
+  }
+  assert.throws(() => localReplay.importReplay(fictionalCsv.replace("USD", "EUR"), fictionalMeta), /currency/);
+});
+
+test("Local Replay CLI: dry run, failures and exclusive writes", () => {
+  const fs = require("node:fs");
+  const dir = fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "orb-"));
+  const input = dir + "/in.csv", meta = dir + "/meta.json", out = dir + "/out.json";
+  const write = () => localReplay.run([input, meta, "--out", out]);
+  try {
+    assert.match(localReplay.run(["--help"]), /--out/);
+    fs.writeFileSync(meta, JSON.stringify(fictionalMeta));
+    fs.writeFileSync(input, fictionalCsv.replace("10", "-1"));
+    assert.throws(write, /price/);
+    fs.writeFileSync(input, fictionalCsv);
+    assert.match(localReplay.run([input, meta]), /Dry run/);
+    assert(!fs.existsSync(out));
+    assert.throws(() => localReplay.run([input, meta, "--out", meta]), /EEXIST/);
+    assert.strictEqual(fs.readFileSync(meta, "utf8"), JSON.stringify(fictionalMeta));
+    write();
+    assert.strictEqual(fs.readFileSync(out, "utf8"), formatDataset(localReplay.importReplay(fictionalCsv, fictionalMeta)));
+    assert.throws(write, /EEXIST/);
+    const cli = require("./scripts/replay-quality");
+    assert.match(cli.run(["--help"]).text, /--json/);
+    assert.match(cli.run([out]).text, /Monday UTC close/);
+    const report = cli.run([out, "--json"]);
+    assert.strictEqual(report.status, 0);
+    assert.deepStrictEqual(JSON.parse(report.text).weeklyBuyDates, ["2024-01-01", "2024-01-08"]);
+    assert.deepStrictEqual(cli.run([out, "--json"]), report);
+    assert.strictEqual(fs.readFileSync(out, "utf8"), formatDataset(localReplay.importReplay(fictionalCsv, fictionalMeta)));
+  } finally {
+    fs.rmSync(dir, { recursive: true });
+  }
+});
+
+const historicalQuality = require("./scripts/replay-quality");
+
+test("Quality: report all problems without repairing the series", () => {
+  const ds = localReplay.importReplay(fictionalCsv, fictionalMeta);
+  ds.source.to = "2024-02-05";
+  ds.prices = [["2024-01-22", 2], ["2024-01-01", 1], ["2024-01-22", 3],
+    ["2024-01-29", 0], ["2024-02-30", 4], null];
+  const before = JSON.stringify(ds);
+  const r = historicalQuality.quality(ds);
+  assert.deepStrictEqual([r.expected, r.rows, r.observed, r.usable, r.invalidPrices, r.missing], [6, 6, 3, 1, 2, 3]);
+  assert.deepStrictEqual(r.gaps.map(g => g.length), [2, 1]);
+  assert.deepStrictEqual(r.weeklyBuyDates, ["2024-01-01"]);
+  assert(r.duplicates[0].conflict);
+  assert(r.issues.some(issue => issue.includes("out of order")));
+  assert.strictEqual(JSON.stringify(ds), before);
+});
+
+test("Quality: monthly averages cover every Monday including holidays", () => {
+  const r = historicalQuality.quality({ interval: "monthly", observation: "monthly average",
+    source: { name: "Orb" }, currency: "usd", priceType: "price-only", prices: [["2024-01", 11]] });
+  assert.deepStrictEqual(r.issues, []);
+  assert.match(r.convention, /no Monday closes/);
+  const close = historicalQuality.quality({ interval: "monthly", observation: "Month-end close",
+    source: { name: "Orb" }, currency: "usd", priceType: "price-only", prices: [["2024-01", 11]] });
+  assert.deepStrictEqual(close.weeklyBuyDates, []);
+  assert.match(close.issues.join(), /requires a declared monthly average/);
+  assert(historicalQuality.quality({ interval: "monthly", prices: [[{ toString: null }, 11]] })
+    .issues.includes("Row 1: invalid date"));
+  assert.deepStrictEqual(r.weeklyBuyDates, ["2024-01-01", "2024-01-08", "2024-01-15", "2024-01-22", "2024-01-29"]);
+});
+
 // Summary
 // ─────────────────────────────────────────────────────────────────────────────
 
