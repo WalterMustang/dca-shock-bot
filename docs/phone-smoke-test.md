@@ -56,6 +56,7 @@ Open <https://waltermustang.github.io/dca-shock-bot/#compare> in a new tab.
 - [ ] Tap **Custom dates** and set From to **Jun 2020** and To to **Jun 2023**. The title line says 161 buys, and "DCA vs lump sum" for BTC shows `−60.0%` and `−$28,277`.
 - [ ] Set To to **May 2020**: an error under the picker says the range ends before it starts. Then tap **2020 COVID shock** again.
 - [ ] Tap **Download card (PNG)**. You get `dca-compare-covid-btc-eth-sol-sp500.png`, and the ranking and credits are readable.
+- [ ] Tap **Contribution plans** at the top of the tab. Plan B ($150 a week) ends `+$33,021` above plan A ($100): `+$26,000` added contributions and `+$7,021` projected growth, without sideways scrolling.
 
 ## Report
 

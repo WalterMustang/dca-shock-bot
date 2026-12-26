@@ -346,3 +346,153 @@
   fillForm(Compare.DEFAULT_FORM);
   openLink(true);
 })();
+
+// Contribution plans, the Compare tab's other mode: the same plan with two regular contributions.
+// All numbers come from DcaSimulator.plansDemoView (src/sim/demo.js), which runs the Simulator's
+// calculation once per plan. Nothing is stored, sent or put in the address.
+(function () {
+  "use strict";
+
+  var Sim = window.DcaSimulator;
+  var CURRENCIES = window.DcaCoach.CURRENCIES;
+  var FIELDS = ["amountA", "amountB", "years", "returnPct", "feePct", "crashSize", "crashYear"];
+  var SHARED = ["years", "returnPct", "feePct", "crashSize", "crashYear"];
+  var form = document.getElementById("plan-form");
+  var currency = document.getElementById("plan-currency");
+  var crashToggle = document.getElementById("plan-crash");
+  var cadenceInputs = Array.prototype.slice.call(form.querySelectorAll('input[name="plan-cadence"]'));
+  var modes = Array.prototype.slice.call(document.querySelectorAll('input[name="cmp-mode"]'));
+
+  function el(id) { return document.getElementById(id); }
+  function setText(id, text) { el(id).textContent = text; }
+
+  // ── Mode ───────────────────────────────────────────────────────────────────
+  function showMode(mode) {
+    modes.forEach(function (i) { i.checked = i.value === mode; });
+    el("cmp-mode-assets").hidden = mode !== "assets";
+    el("cmp-mode-plans").hidden = mode !== "plans";
+  }
+  modes.forEach(function (input) {
+    input.addEventListener("change", function () {
+      showMode(input.value);
+      // The address must not describe a comparison that is no longer on screen.
+      if (input.value === "plans" && /^#compare=/.test(location.hash)) {
+        try { history.replaceState(null, "", "#compare"); } catch (e) { /* file:// in some browsers */ }
+      }
+    });
+  });
+  // A comparison link opened, or reached with Back or Forward, is an asset comparison.
+  window.addEventListener("hashchange", function () {
+    if (/^#compare=/.test(location.hash)) showMode("assets");
+  });
+
+  // ── Form ───────────────────────────────────────────────────────────────────
+  Object.keys(CURRENCIES).forEach(function (code) {
+    var option = document.createElement("option");
+    option.value = code;
+    option.textContent = CURRENCIES[code].code;
+    currency.appendChild(option);
+  });
+
+  function read() {
+    var values = {
+      cadence: cadenceInputs.filter(function (i) { return i.checked; })[0].value,
+      crash: crashToggle.checked,
+      currency: currency.value
+    };
+    FIELDS.forEach(function (field) { values[field] = el("plan-" + field).value; });
+    return values;
+  }
+
+  // Set both plans' settings; a field that is left out keeps its value.
+  function fill(values) {
+    FIELDS.forEach(function (field) { if (values[field] !== undefined) el("plan-" + field).value = values[field]; });
+    cadenceInputs.forEach(function (i) { i.checked = i.value === values.cadence; });
+    crashToggle.checked = values.crash;
+    currency.value = values.currency;
+  }
+
+  // ── Results ────────────────────────────────────────────────────────────────
+  function render() {
+    var values = read();
+    el("plan-crash-fields").hidden = !values.crash;
+    var per = values.cadence === "monthly" ? "per month" : "per week";
+    setText("plan-amountA-unit", per);
+    setText("plan-amountB-unit", per);
+
+    var r = Sim.plansDemoView(values);
+    FIELDS.forEach(function (field) {
+      var error = r.ok ? "" : (r.errors[field] || "");
+      setText("plan-" + field + "-error", error);
+      setText("plan-" + field + "-note", r.notes[field] || "");
+      el("plan-" + field).setAttribute("aria-invalid", error ? "true" : "false");
+    });
+    el("plan-output").hidden = !r.ok;
+    el("plan-invalid").hidden = r.ok;
+    if (!r.ok) return;
+
+    var v = r.view;
+    setText("plan-diff-ending", v.diff.ending);
+    setText("plan-headline", v.headline);
+    setText("plan-contributed-label", v.contributedLabel);
+    setText("plan-diff-contributed", v.diff.contributed);
+    setText("plan-diff-growth", v.diff.growth);
+    setText("plan-head-a", v.amountA + " a " + v.cadence);
+    setText("plan-head-b", v.amountB + " a " + v.cadence);
+    ["a", "b"].forEach(function (plan) {
+      ["contributed", "growth", "ending"].forEach(function (key) { setText("plan-" + plan + "-" + key, v[plan][key]); });
+    });
+    setText("plan-assumptions", v.assumptions);
+    renderYears(v.years);
+  }
+
+  function renderYears(years) {
+    el("plan-years-table").hidden = years.length === 0;
+    el("plan-years-empty").hidden = years.length > 0;
+    var rows = document.createDocumentFragment();
+    years.forEach(function (year) {
+      var row = rows.appendChild(document.createElement("tr"));
+      var heading = row.appendChild(document.createElement("th"));
+      heading.scope = "row";
+      heading.textContent = year.year + (year.partial ? " (partial)" : "");
+      [year.a, year.b, year.difference].forEach(function (amount) {
+        row.appendChild(document.createElement("td")).textContent = amount;
+      });
+    });
+    el("plan-years-rows").replaceChildren(rows);
+  }
+
+  // "Duplicate the chosen plan": both plans become the Simulator's, so only B needs changing.
+  el("plan-copy").addEventListener("click", function () {
+    var values = {
+      cadence: document.querySelector('#sim-form input[name="cadence"]:checked').value,
+      crash: el("sim-crash").checked,
+      currency: el("sim-currency").value,
+      amountA: el("sim-amount").value,
+      amountB: el("sim-amount").value
+    };
+    SHARED.forEach(function (field) { values[field] = el("sim-" + field).value; });
+    fill(values);
+    render();
+    // The Simulator's fields may hold a value that cannot be read; then there is no result yet.
+    setText("plan-copy-note", "Copied your Simulator plan into both. " +
+      (el("plan-output").hidden ? "Fix the highlighted value to compare." : "Now change plan B's contribution."));
+  });
+
+  function edited() {
+    setText("plan-copy-note", "");
+    render();
+  }
+  // "input" also covers radios, checkboxes and the currency list.
+  form.addEventListener("input", edited);
+  form.addEventListener("submit", function (event) { event.preventDefault(); });
+
+  // The example to start from: the bot's Base preset (/base), against 150 instead of 100.
+  var start = Sim.presetForm("base");
+  start.amountA = start.amount;
+  start.amountB = "150";
+  start.currency = window.DcaCoach.DEFAULTS.currency;
+  showMode("assets");
+  fill(start);
+  render();
+})();

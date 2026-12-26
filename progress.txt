@@ -187,3 +187,11 @@
 - Demo at 390px: CHF axis labels, breakdown headers and Replay source links fixed. Checked in emulated Chromium only.
 - Added docs/PRODUCT.md, docs/DESIGN.md and docs/verify.md.
 - Fixed the Telegram Share button: it threw because `index.js` called `buildDcaCommand` without its module (since #49).
+
+## Compare: two contribution plans (2026-12-25, relates to #103)
+
+- Compare has a mode switch: Assets (default, markup and script unchanged) and Contribution plans. `plansDemoView` (src/sim/demo.js) runs the Simulator view once per plan, so only the contribution differs.
+- The simulator has no starting balance and only a horizon in years (no calendar dates). Neither was added.
+- Growth and differences are computed from the displayed whole units, so the figures add up.
+- No link, download or stored state for this mode.
+- Checked in emulated Chromium only, not on a real phone.

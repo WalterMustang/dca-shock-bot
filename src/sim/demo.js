@@ -259,6 +259,10 @@ function simulatorDemoView(form) {
 }
 
 const formatMoney = (x, code) => formatting.formatMoney(x, code, { CURRENCIES, locale: "en-US" });
+/** The contribution as the page shows it, but one with cents keeps its cents. */
+const contributionText = (result) => (Number.isInteger(result.params.weeklyAmount)
+  ? result.view.contribution
+  : formatting.formatMoneyCents(result.params.weeklyAmount, result.params.currency, { CURRENCIES, locale: "en-US" }));
 const minus = (text) => String(text).replace("-", "−");
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -292,12 +296,8 @@ function simulatorImage(result, options = {}) {
   const assumptions = [`${minus(view.returnPct)}%/yr return`];
   if (view.feePct > 0) assumptions.push(`${view.feePct}%/yr fee`);
   assumptions.push(crash ? `${minus(-crash.sizePct)}% crash in year ${crash.year}` : "no crash");
-  // Whole amounts as the page shows them, but a contribution with cents keeps its cents.
-  const contribution = Number.isInteger(params.weeklyAmount)
-    ? view.contribution
-    : formatting.formatMoneyCents(params.weeklyAmount, params.currency, { CURRENCIES, locale: "en-US" });
   const plan = amounts
-    ? `${contribution} every ${view.cadence} for ${plural(view.years, "year")}`
+    ? `${contributionText(result)} every ${view.cadence} for ${plural(view.years, "year")}`
     : `${view.cadence === "month" ? "Monthly" : "Weekly"} contributions for ${plural(view.years, "year")}`;
 
   let stats;
@@ -381,6 +381,108 @@ function simulatorCsv(result) {
   return { ok: true, fileName: "dca-simulator-plan-amounts.csv", csv: lines.join("\r\n") + "\r\n", rows: sim.series.length };
 }
 
+// ── Contribution plans (Compare tab): the same plan with two regular contributions ──
+
+// Everything both plans take from the form. Only the amount is read per plan.
+const SHARED_FIELDS = ["cadence", "years", "returnPct", "feePct", "crash", "crashSize", "crashYear", "currency"];
+
+/**
+ * The whole units formatMoney prints, as an exact integer. Growth and differences are worked out
+ * between these, so every sum on screen adds up, also where a float no longer holds single units.
+ */
+const shownUnits = (x) => BigInt(x.toLocaleString("en-US", { maximumFractionDigits: 0 }).replace(/,/g, ""));
+
+/**
+ * Two plans that differ only in the regular contribution. Each is run by simulatorDemoView, so it
+ * has the Simulator's own limits, contribution schedule and rounding.
+ *
+ * The simulator has no starting balance: projected growth is the ending balance minus the money put
+ * in. Inflation is left out, since it only changes the Simulator's "today's money" figure.
+ *
+ * @param {{amountA:string, amountB:string, cadence:string, years:string, returnPct:string,
+ *   feePct:string, crash:boolean, crashSize:string, crashYear:string, currency?:string}} form
+ * @returns {{ok:false, errors:object, notes:object}|{ok:true, plans:{A:object, B:object},
+ *   notes:object, view:object}} plans holds each simulatorDemoView result.
+ */
+function plansDemoView(form) {
+  const src = form && typeof form === "object" ? form : {};
+  const shared = { inflationPct: String(DEFAULTS.inflationPct) };
+  for (const field of SHARED_FIELDS) if (hasOwn(src, field)) shared[field] = src[field];
+
+  const errors = {};
+  const notes = {};
+  const plans = {};
+  for (const key of ["A", "B"]) {
+    const own = `amount${key}`;
+    const result = simulatorDemoView({ ...shared, amount: hasOwn(src, own) ? src[own] : "" });
+    for (const [from, to] of [[result.errors || {}, errors], [result.notes, notes]]) {
+      for (const [field, text] of Object.entries(from)) to[field === "amount" ? own : field] = text;
+    }
+    plans[key] = result;
+  }
+  if (!plans.A.ok || !plans.B.ok) return { ok: false, errors, notes };
+
+  const { params, sim } = plans.A;
+  // Not a 0n literal: a browser without BigInt could not then parse the bundle, for any tab.
+  const zero = BigInt(0);
+  // The minus sign goes before the symbol: "−$56".
+  const units = (n) => `${n < zero ? "−" : ""}${formatMoney(n < zero ? -n : n, params.currency)}`;
+  const change = (n) => `${n > zero ? "+" : ""}${units(n)}`;
+  const totals = (result) => {
+    const contributed = shownUnits(result.sim.contributed);
+    const ending = shownUnits(result.sim.finalValue);
+    return { contributed, growth: ending - contributed, ending };
+  };
+  const a = totals(plans.A);
+  const b = totals(plans.B);
+  const diff = { contributed: b.contributed - a.contributed, growth: b.growth - a.growth, ending: b.ending - a.ending };
+  const format = (values, text) => ({ contributed: text(values.contributed), growth: text(values.growth), ending: text(values.ending) });
+
+  const perYear = params.frequency === "monthly" ? 12 : 52;
+  const years = plans.A.view.yearBreakdown.map(({ year, partial }) => {
+    const i = Math.min(year * perYear, sim.series.length) - 1;
+    const endingA = shownUnits(sim.series[i]);
+    const endingB = shownUnits(plans.B.sim.series[i]);
+    return { year, partial, a: units(endingA), b: units(endingB), difference: change(endingB - endingA) };
+  });
+
+  const samePlan = params.weeklyAmount === plans.B.params.weeklyAmount;
+  let headline = `Plan B ends ${units(diff.ending < zero ? -diff.ending : diff.ending)} ${diff.ending < zero ? "lower" : "higher"} than plan A.`;
+  if (samePlan) headline = "Both plans are the same, so there is no difference. Change plan B's contribution.";
+  else if (diff.ending === zero) headline = "Both plans end at the same balance, to the whole unit.";
+
+  const cadence = params.frequency === "monthly" ? "monthly" : "weekly";
+  // "an 8%", "an 11%", "an 80%": the article follows how the number is said.
+  const article = /^(8|1[18](\.|$))/.test(String(Math.abs(params.shockPct))) ? "an" : "a";
+  const assumptions = [
+    `${plural(sim.series.length, `${cadence} contribution`)} over ${plural(params.years, "year")}`,
+    `${minus(params.annualReturnPct)}% a year assumed return`,
+    `${params.annualFeePct}% annual fee`,
+    params.shockPct === null ? "no crash" : `${article} ${Math.abs(params.shockPct)}% crash in year ${params.shockYear}`,
+    "no starting balance",
+    `${CURRENCIES[params.currency].code} as a label only`
+  ].join(", ");
+
+  return {
+    ok: true,
+    plans: { A: plans.A, B: plans.B },
+    notes,
+    view: {
+      cadence: plans.A.view.cadence,
+      amountA: contributionText(plans.A),
+      amountB: contributionText(plans.B),
+      a: format(a, units),
+      b: format(b, units),
+      diff: format(diff, change),
+      // "Added" would be wrong when plan B puts in less, and the minus sign already says which way.
+      contributedLabel: diff.contributed < zero ? "Difference in contributions" : "Added contributions",
+      headline,
+      assumptions: `Same for both: ${assumptions}. Nominal values, no taxes.`,
+      years
+    }
+  };
+}
+
 function limitText(param) {
   const lim = param === "shockPct" ? { min: 0, max: -LIMITS.shockPct.min } : LIMITS[param];
   const unit = param === "years" ? " years" : param === "weeklyAmount" ? "" : "%";
@@ -397,5 +499,6 @@ module.exports = {
   fieldError,
   simulatorDemoView,
   simulatorImage,
-  simulatorCsv
+  simulatorCsv,
+  plansDemoView
 };

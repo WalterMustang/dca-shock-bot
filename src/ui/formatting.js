@@ -1,7 +1,8 @@
 function formatMoney(x, currencyCode, deps) {
   const { CURRENCIES } = deps;
-  const n = Number(x);
-  if (!Number.isFinite(n)) return "0";
+  // A BigInt is already exact whole units; Number() would round a very large one.
+  const n = typeof x === "bigint" ? x : Number(x);
+  if (typeof n !== "bigint" && !Number.isFinite(n)) return "0";
   // deps.locale pins the digit grouping (the browser demo uses "en-US"); the bot uses the default.
   const formatted = n.toLocaleString(deps.locale, { maximumFractionDigits: 0 });
   const known = typeof currencyCode === "string" && Object.prototype.hasOwnProperty.call(CURRENCIES, currencyCode);
