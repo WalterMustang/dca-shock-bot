@@ -4263,6 +4263,39 @@ test("Schedule image: private by default, with the pause and change marked; amou
   assert.strictEqual(Sim.scheduleImage(null).ok, false);
 });
 
+test("Schedule: amounts keep their cents and currency code in the image; partial years read right", () => {
+  const Sim = loadDemoSimulator();
+  const result = scheduleFor({ currency: "chf", amount: "10.50", changeAmount: "0.40", returnPct: "0", crash: false, goal: "1" });
+  const image = Sim.scheduleImage(result, { amounts: true });
+  assert(image.model.subhead.includes("CHF 0.40 a week from month 25"), image.model.subhead);
+  assert(/Flat plan: CHF [\d,]+ above\./.test(image.model.footer.at(-1)), image.model.footer.at(-1));
+
+  assert.strictEqual(Sim.scheduleImage(result).indexedOn, "the flat plan");
+  assert.strictEqual(Sim.scheduleImage(scheduleFor({ amount: "0" })).indexedOn, "the schedule");
+
+  const short = scheduleFor({ ...NO_EVENTS, cadence: "monthly", years: "1.1", crash: false, pauseFrom: "13", pauseTo: "13" });
+  assert.strictEqual(short.view.years.at(-1).notes[0], "Paused 1 of 1 month");
+
+  // A crash at the very end is labelled left of its line, not off the image.
+  assert(/text-anchor="end">−30% crash</.test(Sim.scheduleImage(scheduleFor({ crashYear: "10" })).svg));
+  assert(!/text-anchor="end">−30% crash</.test(Sim.scheduleImage(scheduleFor({})).svg));
+});
+
+test("Image axis labels stay short at any size, so they fit the left margin", () => {
+  const { compactMoney } = require("./src/ui/svg");
+  assert.deepStrictEqual(
+    [25000, 1.5e6, 2e9, 999e9, 1e12, 2.5e12, 1.25e21].map((v) => compactMoney(v, "$")),
+    ["$25k", "$1.5M", "$2B", "$999B", "$1T", "$2.5T", "$1.25e21"]
+  );
+  const huge = { currency: "chf", amount: "1000000", years: "50", returnPct: "200", crash: false };
+  const Sim = loadDemoSimulator();
+  for (const amounts of [false, true]) for (const image of [Sim.scheduleImage(scheduleFor(huge), { amounts }), imageFor({ ...IMG_FORM, ...huge }, { amounts }).image]) {
+    // The labels end at x=108; 11 characters at 17px is about what fits before it.
+    const labels = [...image.svg.matchAll(/<text x="108"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    assert(labels.length > 2 && labels.every((label) => label.length <= 11), labels.join(" | "));
+  }
+});
+
 test("Schedule page: off by default, prefilled with the README example, and labelled illustrative", () => {
   const html = demoFs.readFileSync("./demo/index.html", "utf8");
   assert(/<input id="sim-schedule" name="schedule" type="checkbox" role="switch" autocomplete="off">/.test(html));

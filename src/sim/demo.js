@@ -48,7 +48,7 @@ function parseSimNumber(text, signed) {
 function fieldError(reason, raw) {
   if (reason === "ambiguous") {
     const s = String(raw).trim();
-    return `"${s}" is unclear: it could mean ${s.replace(/[.,]/, "")} or ${Number(s.replace(",", "."))}. Use a dot only for decimals.`;
+    return `"${s}" is unclear: it could mean ${Number(s.replace(/[.,]/, ""))} or ${Number(s.replace(",", "."))}. Use a dot only for decimals.`;
   }
   return "Enter a number, with a dot for decimals, like 7.5.";
 }
@@ -263,10 +263,11 @@ function simulatorDemoView(form) {
 }
 
 const formatMoney = (x, code) => formatting.formatMoney(x, code, { CURRENCIES, locale: "en-US" });
-/** The contribution as the page shows it, but one with cents keeps its cents. */
-const contributionText = (result) => (Number.isInteger(result.params.weeklyAmount)
-  ? result.view.contribution
-  : formatting.formatMoneyCents(result.params.weeklyAmount, result.params.currency, { CURRENCIES, locale: "en-US" }));
+/** A typed amount (a contribution or goal): whole units, but one with cents keeps its cents. */
+const amountText = (x, code) => (Number.isInteger(x)
+  ? formatMoney(x, code)
+  : formatting.formatMoneyCents(x, code, { CURRENCIES, locale: "en-US" }));
+const contributionText = (result) => amountText(result.params.weeklyAmount, result.params.currency);
 const minus = (text) => String(text).replace("-", "−");
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -629,9 +630,7 @@ function scheduleView({ params, flat, sim, events, goal, perYear, paused, amount
   const monthly = perYear === 12;
   const unit = monthly ? "month" : "week";
   const total = sim.series.length;
-  const amountText = (x) => (Number.isInteger(x)
-    ? formatMoney(x, params.currency)
-    : formatting.formatMoneyCents(x, params.currency, { CURRENCIES, locale: "en-US" }));
+  const money = (x) => amountText(x, params.currency);
 
   const a = totals(flat);
   const b = totals(sim);
@@ -646,14 +645,14 @@ function scheduleView({ params, flat, sim, events, goal, perYear, paused, amount
       if (value >= goal) return gap > zero ? `${units(gap)} above` : "On goal";
       return gap < zero ? `${units(-gap)} short` : `Under ${formatMoney(1, params.currency)} short`;
     };
-    goalView = { target: amountText(goal), flat: side(flat.finalValue), schedule: side(sim.finalValue), difference: signed(diff.ending) };
+    goalView = { target: money(goal), flat: side(flat.finalValue), schedule: side(sim.finalValue), difference: signed(diff.ending) };
   }
 
   const span = (first, last) => (first === last ? `${unit} ${first}` : `${unit}s ${first}–${last}`);
   const months = (from, to) => (from === to ? `month ${from}` : `months ${from}–${to}`);
   const skipped = events.pause ? events.pause.lastPeriod - events.pause.firstPeriod + 1 : 0;
-  const changeText = events.change && `${amountText(events.change.amount)} a ${unit}` +
-    (events.change.amount === params.weeklyAmount ? ", the same as before" : ` instead of ${amountText(params.weeklyAmount)}`);
+  const changeText = events.change && `${money(events.change.amount)} a ${unit}` +
+    (events.change.amount === params.weeklyAmount ? ", the same as before" : ` instead of ${money(params.weeklyAmount)}`);
 
   const timing = [
     `${monthly ? "Monthly" : "Weekly"} contributions, one at the start of each ${unit}: ${perYear} a year, ${total} in all. Each then gets that ${unit}'s return and fee.`,
@@ -683,9 +682,9 @@ function scheduleView({ params, flat, sim, events, goal, perYear, paused, amount
     const notesForYear = [];
     let skippedInYear = 0;
     for (let period = first; period <= last; period++) if (paused(period)) skippedInYear++;
-    if (skippedInYear > 0) notesForYear.push(`Paused ${skippedInYear} of ${last - first + 1} ${unit}s`);
+    if (skippedInYear > 0) notesForYear.push(`Paused ${skippedInYear} of ${plural(last - first + 1, unit)}`);
     const start = events.change ? events.change.firstPeriod : 0;
-    if (start >= first && start <= last) notesForYear.push(`${amountText(events.change.amount)} from ${unit} ${start}`);
+    if (start >= first && start <= last) notesForYear.push(`${money(events.change.amount)} from ${unit} ${start}`);
     if (sim.shockPeriod !== null && sim.shockPeriod >= first && sim.shockPeriod <= last) notesForYear.push(`Crash, ${unit} ${sim.shockPeriod}`);
     years.push({
       year,
@@ -721,7 +720,8 @@ function scheduleView({ params, flat, sim, events, goal, perYear, paused, amount
  *
  * @param {object} result From scheduleDemoView
  * @param {{amounts?:boolean}} [options]
- * @returns {{ok:false, error:string}|{ok:true, amounts:boolean, fileName:string, svg:string, model:object}}
+ * @returns {{ok:false, error:string}|{ok:true, amounts:boolean, indexedOn:string, fileName:string,
+ *   svg:string, model:object}} indexedOn names the plan whose money put in is 100 in a private image.
  */
 function scheduleImage(result, options = {}) {
   if (!result || !result.ok) return { ok: false, error: "Fix the highlighted value to make an image." };
@@ -753,7 +753,7 @@ function scheduleImage(result, options = {}) {
     const { amount, month } = events.change;
     const changeWord = amount === params.weeklyAmount ? "Same contribution" : amount === 0 ? "Contributions stop" : amount > params.weeklyAmount ? "Higher contribution" : "Lower contribution";
     eventText.push(amounts
-      ? `${formatMoney(amount, params.currency)} a ${unit} from month ${month}`
+      ? `${amountText(amount, params.currency)} a ${unit} from month ${month}`
       : `${changeWord.toLowerCase()} from month ${month}`);
   }
 
@@ -782,7 +782,9 @@ function scheduleImage(result, options = {}) {
       : `Amounts are hidden: every value is indexed so the money ${baseName} puts in by the end is 100.`
   ];
   // A goal is an amount too, so it is only in the image the visitor opted into.
-  if (amounts && view.goal) footer.push(`Goal ${view.goal.target}. Flat plan: ${view.goal.flat.toLowerCase()}. With the schedule: ${view.goal.schedule.toLowerCase()}.`);
+  // Only the first word goes to lower case: a currency code such as CHF stays as it is.
+  const inline = (status) => status.replace(/^(On|Under)\b/, (word) => word.toLowerCase());
+  if (amounts && view.goal) footer.push(`Goal ${view.goal.target}. Flat plan: ${inline(view.goal.flat)}. With the schedule: ${inline(view.goal.schedule)}.`);
 
   const model = {
     title: "My contribution schedule",
@@ -803,7 +805,7 @@ function scheduleImage(result, options = {}) {
     footer,
     url: DEMO_URL.replace(/^https:\/\//, "") + "#simulator"
   };
-  return { ok: true, amounts, fileName: amounts ? "dca-simulator-schedule-amounts.png" : "dca-simulator-schedule-private.png", svg: renderSimulatorImageSvg(model), model };
+  return { ok: true, amounts, indexedOn: baseName, fileName: amounts ? "dca-simulator-schedule-amounts.png" : "dca-simulator-schedule-private.png", svg: renderSimulatorImageSvg(model), model };
 }
 
 function limitText(param) {

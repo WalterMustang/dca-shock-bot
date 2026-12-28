@@ -316,13 +316,17 @@
   var PRIVATE_TEXT = "Private by default: the chart is indexed so the money put in by the end is 100. " +
     "No contribution, balance or currency amount appears in the image, in its text or in its file.";
   var AMOUNTS_TEXT = "Monetary amounts are on: the contribution, the money put in and the balances (totals rounded to whole currency units) are readable by anyone you send this image to.";
-  var SCHEDULE_PRIVATE_TEXT = "Private by default: the chart is indexed so the money the flat plan puts in by the end is 100. " +
-    "No contribution, goal, balance or currency amount appears in the image, in its text or in its file. The months of your schedule and the shape of the change do.";
+  // A flat plan that puts in nothing is indexed on the schedule instead, and the page says which.
+  function schedulePrivateText(image) {
+    return "Private by default: the chart is indexed so the money " + image.indexedOn + " puts in by the end is 100. " +
+      "No contribution, goal, balance or currency amount appears in the image, in its text or in its file. The months of your schedule and the shape of the change do.";
+  }
   var SCHEDULE_AMOUNTS_TEXT = "Monetary amounts are on: the contributions, any goal and the balances (totals rounded to whole currency units) are readable by anyone you send this image to.";
 
   /**
    * A "Download image" button with its preview, on the elements named `prefix`, `prefix`-open and
    * so on. `build(amounts)` returns the image for what is on screen, or null when there is none.
+   * `privateText` is the privacy note with amounts off, as text or a function of the image.
    */
   function imagePreview(prefix, build, privateText, amountsText) {
     var shareCard = el(prefix);
@@ -359,7 +363,7 @@
       dropShareUrl();
       shareUrl = window.DcaExport.svgUrl(image.svg);
       el(prefix + "-preview").src = shareUrl;
-      setText(prefix + "-privacy", image.amounts ? amountsText : privateText);
+      setText(prefix + "-privacy", image.amounts ? amountsText : typeof privateText === "function" ? privateText(image) : privateText);
       setText(prefix + "-note", "");
     }
 
@@ -399,7 +403,7 @@
   }, PRIVATE_TEXT, AMOUNTS_TEXT);
   var schedulePreview = imagePreview("sim-sched-share", function (amounts) {
     return lastSchedule ? Sim.scheduleImage(lastSchedule, { amounts: amounts }) : null;
-  }, SCHEDULE_PRIVATE_TEXT, SCHEDULE_AMOUNTS_TEXT);
+  }, schedulePrivateText, SCHEDULE_AMOUNTS_TEXT);
   // ── Download CSV (the full series of the plan on screen; nothing is uploaded) ──
   function refreshCsv() {
     var empty = !lastResult || lastResult.sim.series.length === 0;

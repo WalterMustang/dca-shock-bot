@@ -56,7 +56,8 @@ function renderSimulatorImageSvg(m) {
     out.push(`<rect x="${x1.toFixed(1)}" y="${top}" width="${Math.max(2, x2 - x1).toFixed(1)}" height="${bottom - top}" fill="#eef0f4"/>`);
   }
 
-  const axisLabel = (v) => (m.symbol === null ? String(Math.round(v * 10) / 10) : compactMoney(v, m.symbol));
+  // Index numbers are shown in full until they would no longer fit, then shortened like money.
+  const axisLabel = (v) => (m.symbol === null && v < 1e9 ? String(Math.round(v * 10) / 10) : compactMoney(v, m.symbol || ""));
   for (let v = 0; v <= yTop + step / 2; v += step) {
     out.push(`<line x1="${left}" x2="${right}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#e3e5ea" stroke-width="1"/>`);
     text(left - 12, (y(v) + 6).toFixed(1), axisLabel(v), `font-size="17" fill="${COLORS.muted}" text-anchor="end"`);
@@ -71,7 +72,9 @@ function renderSimulatorImageSvg(m) {
   if (m.crashYear !== null && m.crashLabel) {
     const cx = x(m.crashYear).toFixed(1);
     out.push(`<line x1="${cx}" x2="${cx}" y1="${top}" y2="${bottom}" stroke="${COLORS.crash}" stroke-width="2" stroke-dasharray="6 5"/>`);
-    text(Number(cx) + 8, top + 22, m.crashLabel, `font-size="18" font-weight="600" fill="${COLORS.crash}"`);
+    // Left of the line when it would otherwise run off the image (a crash at the end of the plan).
+    const end = Number(cx) + 8 + m.crashLabel.length * 10.5 > W - 10;
+    text(Number(cx) + (end ? -8 : 8), top + 22, m.crashLabel, `font-size="18" font-weight="600" fill="${COLORS.crash}"${end ? ' text-anchor="end"' : ""}`);
   }
   const path = (key) => m.points.map((p) => `${x(p.year).toFixed(1)},${y(p[key]).toFixed(1)}`).join(" ");
   if (m.legend.noCrash) out.push(`<polyline points="${path("noCrash")}" fill="none" stroke="${COLORS.noCrash}" stroke-width="3" stroke-linejoin="round"/>`);
@@ -110,7 +113,8 @@ function renderSimulatorImageSvg(m) {
     text(sx, 540, s.label, `font-size="17" fill="${COLORS.muted}"`);
     text(sx, 574, s.value, `font-size="${statSize}" font-weight="700" fill="${COLORS.text}"`);
   });
-  m.footer.forEach((line, i) => text(60, 612 + i * 22, line, `font-size="15" fill="${COLORS.muted}"`));
+  // A goal line with very long amounts is squeezed to the image's width instead of running off it.
+  m.footer.forEach((line, i) => text(60, 612 + i * 22, line, `font-size="15" fill="${COLORS.muted}"${line.length > 155 ? ` textLength="${W - 120}" lengthAdjust="spacingAndGlyphs"` : ""}`));
   out.push("</svg>");
   return out.join("\n") + "\n";
 }
