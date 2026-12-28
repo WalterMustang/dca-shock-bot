@@ -64,8 +64,14 @@ function clampParams(p, deps) {
   return out;
 }
 
+/**
+ * @param {object} params Simulation input, copied through clampParams
+ * @param {object} deps clampParams and the rate helpers. An optional
+ *   contributionAt(period, clampedParams) gives the amount added in that 1-based period (the
+ *   Simulator's contribution schedule); without it every period adds params.weeklyAmount.
+ */
 function simulateDCA(params, deps) {
-  const { clampParams: clampParamsFn, weeklyRateFromAnnual: weeklyRateFn, weeklyFeeFactorFromAnnual: weeklyFeeFn } = deps;
+  const { clampParams: clampParamsFn, weeklyRateFromAnnual: weeklyRateFn, weeklyFeeFactorFromAnnual: weeklyFeeFn, contributionAt } = deps;
   const p = clampParamsFn(params);
 
   const isMonthly = p.frequency === "monthly";
@@ -86,6 +92,7 @@ function simulateDCA(params, deps) {
   let maxDrawdown = 0;
 
   const series = [];
+  const contributedSeries = [];
   const milestones = {};
 
   let shockPeriod = null;
@@ -97,8 +104,9 @@ function simulateDCA(params, deps) {
   let recoveryPeriods = null;
 
   for (let period = 1; period <= totalPeriods; period++) {
-    portfolio += p.weeklyAmount;
-    contributed += p.weeklyAmount;
+    const amount = contributionAt ? contributionAt(period, p) : p.weeklyAmount;
+    portfolio += amount;
+    contributed += amount;
 
     portfolio *= 1 + rPeriod;
     if (feeFactor < 1) portfolio *= feeFactor;
@@ -121,6 +129,7 @@ function simulateDCA(params, deps) {
     }
 
     series.push(portfolio);
+    contributedSeries.push(contributed);
 
     const year = Math.floor(period / periodsPerYear);
     if (period === year * periodsPerYear && year > 0) {
@@ -151,6 +160,8 @@ function simulateDCA(params, deps) {
     maxDrawdownPct: maxDrawdown * 100,
     recoveryWeeks,
     series,
+    // Money put in by the end of each period, summed as `contributed` is.
+    contributedSeries,
     milestones,
     inflationAdjusted
   };

@@ -476,7 +476,8 @@
     render();
     // The Simulator's fields may hold a value that cannot be read; then there is no result yet.
     setText("plan-copy-note", "Copied your Simulator plan into both. " +
-      (el("plan-output").hidden ? "Fix the highlighted value to compare." : "Now change plan B's contribution."));
+      (el("plan-output").hidden ? "Fix the highlighted value to compare." : "Now change plan B's contribution.") +
+      (el("sim-schedule").checked ? " Your contribution schedule is not copied." : ""));
   });
 
   function edited() {

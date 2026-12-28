@@ -195,3 +195,10 @@
 - Growth and differences are computed from the displayed whole units, so the figures add up.
 - No link, download or stored state for this mode.
 - Checked in emulated Chromium only, not on a real phone.
+
+## Simulator contribution schedule (2026-12-28)
+
+- "Change the contribution schedule" (off by default): a pause (months from-to), one later change (month, amount) and an optional goal, against the flat plan (`scheduleDemoView`, `scheduleImage`). `simulateDCA` takes an optional per-period amount; without it results are unchanged.
+- Months count from the plan's start; a week belongs to the month it starts in. A change month inside the pause is refused.
+- The chart, cards, CSV and preset links stay those of the flat plan; the schedule has its own private-by-default image and no CSV or link.
+- Checked in emulated Chromium only, not on a real phone. No Telegram command was added.

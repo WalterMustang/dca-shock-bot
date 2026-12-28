@@ -24,8 +24,10 @@ function clampParams(p) {
   return simulation.clampParams(p, { DEFAULTS, LIMITS, toNum, clamp, CURRENCIES });
 }
 
-function simulateDCA(params) {
+/** contributionAt is only for the Simulator's contribution schedule; see simulation.simulateDCA. */
+function simulateDCA(params, contributionAt) {
   return simulation.simulateDCA(params, {
+    contributionAt,
     clampParams,
     weeklyRateFromAnnual: simulation.weeklyRateFromAnnual,
     weeklyFeeFactorFromAnnual: simulation.weeklyFeeFactorFromAnnual

@@ -12,8 +12,12 @@ const COLORS = { balance: "#2563eb", contributed: "#5d6370", noCrash: "#15803d",
  *   symbol:string|null, years:number, crashYear:number|null, crashLabel:string|null,
  *   points:Array<{year:number, contributed:number, balance:number, noCrash:number|null}>,
  *   legend:{balance:string, contributed:string, noCrash:string|null},
- *   stats:Array<{label:string, value:string}>, footer:string[], url:string}} m
+ *   stats:Array<{label:string, value:string}>, footer:string[], url:string,
+ *   subhead?:string, pause?:{from:number, to:number, label:string}|null,
+ *   change?:{year:number, label:string}|null}} m
  *   symbol null draws an index axis (plain numbers); otherwise money labels with that symbol.
+ *   subhead, pause and change are the contribution schedule's: a second headline line, a shaded
+ *   span of years and a marker.
  * @returns {string} A standalone SVG document
  */
 function renderSimulatorImageSvg(m) {
@@ -39,8 +43,18 @@ function renderSimulatorImageSvg(m) {
   out.push(`<rect x="60" y="96" width="${pill}" height="34" rx="17" fill="#fff4d6" stroke="#e0b44c"/>`);
   text(76, 119, m.label, 'font-size="19" font-weight="600" fill="#6b4a00"');
   if (m.note) text(60 + pill + 16, 119, m.note, `font-size="18" fill="${COLORS.soft}"`);
-  text(60, 168, m.headline, `font-size="21" fill="${COLORS.soft}"`);
+  // A second headline line moves the rows around it apart.
+  const headY = m.subhead ? 160 : 168;
+  const legendY = m.subhead ? 212 : 198;
+  text(60, headY, m.headline, `font-size="21" fill="${COLORS.soft}"`);
+  if (m.subhead) text(60, headY + 26, m.subhead, `font-size="19" font-weight="600" fill="${COLORS.text}"`);
   text(left, top - 14, m.axisCaption, `font-size="16" fill="${COLORS.muted}"`);
+
+  // Under the grid and the lines, so it hides neither.
+  if (m.pause) {
+    const x1 = x(m.pause.from), x2 = x(Math.min(m.pause.to, years));
+    out.push(`<rect x="${x1.toFixed(1)}" y="${top}" width="${Math.max(2, x2 - x1).toFixed(1)}" height="${bottom - top}" fill="#eef0f4"/>`);
+  }
 
   const axisLabel = (v) => (m.symbol === null ? String(Math.round(v * 10) / 10) : compactMoney(v, m.symbol));
   for (let v = 0; v <= yTop + step / 2; v += step) {
@@ -64,13 +78,25 @@ function renderSimulatorImageSvg(m) {
   out.push(`<polyline points="${path("contributed")}" fill="none" stroke="${COLORS.contributed}" stroke-width="3" stroke-dasharray="3 6" stroke-linecap="round"/>`);
   out.push(`<polyline points="${path("balance")}" fill="none" stroke="${COLORS.balance}" stroke-width="4" stroke-linejoin="round"/>`);
 
+  // Schedule labels sit at the bottom of the plot, on two rows, clear of the crash label at the top.
+  const marker = (mx, my, label) => {
+    const end = mx > right - label.length * 9.5 - 8;
+    text((end ? mx - 6 : mx + 6).toFixed(1), my, label, `font-size="16" font-weight="600" fill="${COLORS.text}" stroke="#ffffff" stroke-width="4" paint-order="stroke" text-anchor="${end ? "end" : "start"}"`);
+  };
+  if (m.change) {
+    const cx = x(m.change.year);
+    out.push(`<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${top}" y2="${bottom}" stroke="${COLORS.muted}" stroke-width="2" stroke-dasharray="2 4"/>`);
+    marker(cx, bottom - 10, m.change.label);
+  }
+  if (m.pause) marker(x(m.pause.from), bottom - 32, m.pause.label);
+
   // Legend: one row above the plot, so it never sits on a line or the crash marker.
   const rows = [[COLORS.balance, 'stroke-width="4"', m.legend.balance], [COLORS.contributed, 'stroke-width="3" stroke-dasharray="3 6" stroke-linecap="round"', m.legend.contributed]];
   if (m.legend.noCrash) rows.push([COLORS.noCrash, 'stroke-width="3"', m.legend.noCrash]);
   let lx = 60;
   rows.forEach(([color, attrs, label]) => {
-    out.push(`<line x1="${lx}" x2="${lx + 36}" y1="198" y2="198" stroke="${color}" ${attrs}/>`);
-    text(lx + 46, 204, label, `font-size="18" fill="${COLORS.text}"`);
+    out.push(`<line x1="${lx}" x2="${lx + 36}" y1="${legendY}" y2="${legendY}" stroke="${color}" ${attrs}/>`);
+    text(lx + 46, legendY + 6, label, `font-size="18" fill="${COLORS.text}"`);
     lx += 46 + Math.round(label.length * 9.6) + 34;
   });
 
