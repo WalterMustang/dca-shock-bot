@@ -3999,6 +3999,342 @@ test("Demo page: contribution plans are a second Compare mode; the asset compari
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Simulator contribution schedule (scheduleDemoView, scheduleImage in src/sim/demo.js)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** The README example: the Base preset, paused in months 13–18, then $150 a week from month 25. */
+const SCHEDULE_FORM = {
+  amount: "100", cadence: "weekly", years: "10", returnPct: "7", feePct: "0", inflationPct: "3",
+  crash: true, crashSize: "30", crashYear: "3", currency: "usd",
+  pauseFrom: "13", pauseTo: "18", changeMonth: "25", changeAmount: "150", goal: ""
+};
+const NO_EVENTS = { pauseFrom: "", pauseTo: "", changeMonth: "", changeAmount: "", goal: "" };
+
+function scheduleFor(changes) {
+  const Sim = loadDemoSimulator();
+  const result = Sim.scheduleDemoView({ ...SCHEDULE_FORM, ...changes });
+  assert(result.ok, `${JSON.stringify(changes)} ${JSON.stringify(result.errors)}`);
+  return result;
+}
+
+/** The plan worked out week by week here, without the simulator, to check it against. */
+function byHand(amountAt, { periods = 520, perYear = 52, annualPct = 7, crashPct = -30, crashPeriod = 156 } = {}) {
+  let balance = 0, contributed = 0;
+  for (let period = 1; period <= periods; period++) {
+    balance += amountAt(period);
+    contributed += amountAt(period);
+    balance *= Math.pow(1 + annualPct / 100, 1 / perYear);
+    if (period === crashPeriod) balance *= 1 + crashPct / 100;
+  }
+  return { balance, contributed };
+}
+
+const addedIn = (sim, period) => sim.contributedSeries[period - 1] - (period > 1 ? sim.contributedSeries[period - 2] : 0);
+const addedPeriods = (sim) => Array.from(sim.contributedSeries, (_, i) => addedIn(sim, i + 1));
+
+test("Schedule: an empty or unchanging schedule is exactly the flat plan, for the existing fixtures", () => {
+  const Sim = loadDemoSimulator();
+  const forms = [...SIM_PARITY_CASES.map((c) => c.form), ...["base", "bull", "pain"].map((k) => ({ crashSize: "30", crashYear: "3", ...Sim.presetForm(k) }))];
+  for (const form of forms) {
+    const flat = Sim.simulatorDemoView(form);
+    for (const events of [NO_EVENTS, { ...NO_EVENTS, changeMonth: "25", changeAmount: form.amount }]) {
+      const r = Sim.scheduleDemoView({ ...form, ...events });
+      assert(r.ok, JSON.stringify(r.errors));
+      assert.deepStrictEqual(simNumbers(r.sim), simNumbers(flat.sim), "same floats, not just close ones");
+      assert.deepStrictEqual(plain(r.sim.contributedSeries), plain(flat.sim.contributedSeries));
+      assert.deepStrictEqual(simNumbers(r.flat.sim), simNumbers(flat.sim));
+      assert.deepStrictEqual(plain(r.view.schedule), plain(r.view.flat));
+      assert.deepStrictEqual(plain(r.view.diff), { contributed: "$0", growth: "$0", ending: "$0" });
+      assert.strictEqual(r.view.headline, "The schedule changes no contribution, so both plans are the same.");
+    }
+  }
+  // The published Base figures, and the bot's own result for the same command.
+  const base = scheduleFor(NO_EVENTS);
+  assert.deepStrictEqual(plain(base.view.flat), { contributed: "$52,000", growth: "$14,043", ending: "$66,043" });
+  assert.deepStrictEqual(simNumbers(base.sim), simNumbers(bot.simulateDCA(bot.parseDcaCommand("/dca 100 10 7 shock -30 at 3"))));
+});
+
+test("Schedule: pause in months 13–18 and $150 a week from month 25, against the flat plan and a goal", () => {
+  const r = scheduleFor({ goal: "100000" });
+  const amountAt = (w) => (w >= 53 && w <= 78 ? 0 : w >= 105 ? 150 : 100);
+  assert.deepStrictEqual(addedPeriods(r.sim), Array.from({ length: 520 }, (_, i) => amountAt(i + 1)));
+  const hand = byHand(amountAt);
+  assert.strictEqual(r.sim.contributed, hand.contributed);
+  assertClose(r.sim.finalValue, hand.balance, 1e-6);
+
+  const v = r.view;
+  assert.deepStrictEqual(plain(v.flat), { contributed: "$52,000", growth: "$14,043", ending: "$66,043" });
+  assert.deepStrictEqual(plain(v.schedule), { contributed: "$70,200", growth: "$18,870", ending: "$89,070" });
+  assert.deepStrictEqual(plain(v.diff), { contributed: "+$18,200", growth: "+$4,827", ending: "+$23,027" });
+  assert.deepStrictEqual(plain(v.goal), { target: "$100,000", flat: "$33,957 short", schedule: "$10,930 short", difference: "+$23,027" });
+  assert.strictEqual(v.headline, "With your schedule the plan ends $23,027 higher than the flat plan.");
+
+  const timing = v.timing.join("\n");
+  assert(timing.includes("one at the start of each week: 52 a year, 520 in all"), timing);
+  assert(timing.includes("Pause, months 13–18 = weeks 53–78: 26 contributions skipped."), timing);
+  assert(timing.includes("From month 25 (week 105): $150 a week instead of $100."), timing);
+  assert(timing.includes("30% crash, once, at the end of week 156 (year 3)") && !timing.includes("inside the pause"), timing);
+
+  assert.strictEqual(v.years.length, 10);
+  assert.deepStrictEqual(plain(v.years.slice(0, 3)), [
+    { year: 1, partial: false, notes: [], added: "$5,200", ending: "$5,383", flat: "$5,383" },
+    { year: 2, partial: false, notes: ["Paused 26 of 52 weeks"], added: "$2,600", ending: "$8,406", flat: "$11,144" },
+    { year: 3, partial: false, notes: ["$150 from week 105", "Crash, week 156"], added: "$7,800", ending: "$11,949", flat: "$12,115" }
+  ]);
+  assert.strictEqual(v.years[9].ending, v.schedule.ending);
+  assert.strictEqual(v.years[9].flat, v.flat.ending);
+  assert.strictEqual(v.years.reduce((sum, y) => sum + Number(y.added.replace(/\D/g, "")), 0), 70200);
+
+  // Same return, fee and crash for both: only the amounts differ.
+  assert.deepStrictEqual(plain(r.sim.params), plain(r.flat.sim.params));
+  assert.strictEqual(r.sim.shockPeriod, r.flat.sim.shockPeriod);
+});
+
+test("Schedule: months map to whole weeks at every boundary, and to single months in a monthly plan", () => {
+  const Sim = loadDemoSimulator();
+  const skippedWeeks = (from, to, changes) => {
+    const r = Sim.scheduleDemoView({ ...SCHEDULE_FORM, ...NO_EVENTS, ...changes, pauseFrom: String(from), pauseTo: String(to) });
+    assert(r.ok, `${from}-${to} ${JSON.stringify(r.errors)}`);
+    return addedPeriods(r.sim).flatMap((amount, i) => (amount === 0 ? [i + 1] : []));
+  };
+  // Every month alone: 4 or 5 weeks, with no week missed or counted twice over the whole plan.
+  const all = [];
+  for (let month = 1; month <= 120; month++) {
+    const weeks = skippedWeeks(month, month);
+    assert(weeks.length === 4 || weeks.length === 5, `month ${month}: ${weeks}`);
+    all.push(...weeks);
+  }
+  assert.deepStrictEqual(all, Array.from({ length: 520 }, (_, i) => i + 1));
+  assert.deepStrictEqual(skippedWeeks(1, 1), [1, 2, 3, 4, 5]);
+  assert.deepStrictEqual(skippedWeeks(120, 120), [517, 518, 519, 520]);
+  assert.strictEqual(skippedWeeks(1, 120).length, 520);
+  for (const month of [1, 13, 120]) assert.deepStrictEqual(skippedWeeks(month, month, { cadence: "monthly" }), [month]);
+
+  // A change in month 2 or in the last month, in both cadences.
+  for (const [cadence, month, first] of [["weekly", 2, 6], ["weekly", 120, 517], ["monthly", 2, 2], ["monthly", 120, 120]]) {
+    const { sim } = scheduleFor({ ...NO_EVENTS, cadence, changeMonth: String(month), changeAmount: "150" });
+    assert.strictEqual(addedIn(sim, first - 1), 100, `${cadence} ${month}`);
+    assert.strictEqual(addedIn(sim, first), 150, `${cadence} ${month}`);
+  }
+
+  // A part year: 2.3 years is 119 weeks, ending inside month 28.
+  assert.deepStrictEqual(skippedWeeks(28, 28, { years: "2.3", crash: false }), [118, 119]);
+  const part = scheduleFor({ ...NO_EVENTS, years: "2.3", pauseFrom: "28", pauseTo: "28" }).view.years.at(-1);
+  assert.deepStrictEqual(plain([part.year, part.partial, part.notes[0]]), [3, true, "Paused 2 of 15 weeks"]);
+
+  // A change right after the pause starts the new amount when contributions resume.
+  const resumed = scheduleFor({ changeMonth: "19" }).sim;
+  assert.deepStrictEqual([addedIn(resumed, 78), addedIn(resumed, 79)], [0, 150]);
+  // A change before the pause: it stops the new amount too, which then resumes.
+  const early = scheduleFor({ changeMonth: "7" }).sim;
+  assert.deepStrictEqual([26, 27, 52, 53, 78, 79].map((w) => addedIn(early, w)), [100, 150, 150, 0, 0, 150]);
+});
+
+test("Schedule: zero contributions, from a full pause, a zero amount or a zero base", () => {
+  const paused = scheduleFor({ ...NO_EVENTS, pauseFrom: "1", pauseTo: "120" });
+  assert.deepStrictEqual(plain(paused.view.schedule), { contributed: "$0", growth: "$0", ending: "$0" });
+  assert.deepStrictEqual(plain(paused.view.diff), { contributed: "−$52,000", growth: "−$14,043", ending: "−$66,043" });
+  assert(paused.view.years.every((y) => y.added === "$0" && y.ending === "$0"));
+
+  const stopped = scheduleFor({ ...NO_EVENTS, changeMonth: "25", changeAmount: "0" });
+  assert.strictEqual(stopped.view.schedule.contributed, "$10,400");
+  assert(stopped.view.timing.join("\n").includes("$0 a week instead of $100"));
+
+  const started = scheduleFor({ amount: "0", pauseFrom: "", pauseTo: "", goal: "5" });
+  assert.deepStrictEqual(plain(started.view.flat), { contributed: "$0", growth: "$0", ending: "$0" });
+  assert.strictEqual(started.view.schedule.contributed, "$62,400");
+  assert.strictEqual(started.view.goal.flat, "$5 short");
+
+  const nothing = scheduleFor({ ...NO_EVENTS, amount: "0" });
+  const Sim = loadDemoSimulator();
+  assert.deepStrictEqual(plain(nothing.view.diff), { contributed: "$0", growth: "$0", ending: "$0" });
+  assert(/above 0/.test(Sim.scheduleImage(nothing).error));
+});
+
+test("Schedule: invalid and overlapping months are refused on their own field", () => {
+  const Sim = loadDemoSimulator();
+  const errorsFor = (changes) => Sim.scheduleDemoView({ ...SCHEDULE_FORM, ...changes });
+  for (const [changes, field, words] of [
+    [{ pauseFrom: "18", pauseTo: "13" }, "pauseTo", "ends before it starts"],
+    [{ pauseTo: "121" }, "pauseTo", "ends in month 120"],
+    [{ pauseFrom: "0" }, "pauseFrom", "month 1 or later"],
+    [{ pauseFrom: "13.5" }, "pauseFrom", "whole month"],
+    [{ pauseFrom: "-3" }, "pauseFrom", "whole month"],
+    [{ pauseFrom: "" }, "pauseFrom", "whole month"],
+    [{ pauseTo: "" }, "pauseTo", "whole month"],
+    [{ changeMonth: "1" }, "changeMonth", "month 2 or later"],
+    [{ changeMonth: "121" }, "changeMonth", "ends in month 120"],
+    [{ changeMonth: "" }, "changeMonth", "whole month"],
+    [{ changeAmount: "" }, "changeAmount", "Enter a number"],
+    [{ changeAmount: "-150" }, "changeAmount", "Enter a number"],
+    [{ changeAmount: "1,000" }, "changeAmount", "unclear"],
+    [{ changeMonth: "13" }, "changeMonth", "inside the pause"],
+    [{ changeMonth: "18" }, "changeMonth", "Use month 19 or later, or before month 13."],
+    [{ goal: "0" }, "goal", "Enter $1 to"],
+    [{ goal: "abc" }, "goal", "Enter a number"],
+    [{ years: "0", crash: false }, "plan", "nothing to schedule"],
+    [{ years: "0.05", pauseFrom: "1", pauseTo: "1", changeMonth: "2" }, "changeMonth", "too short"]
+  ]) {
+    const r = errorsFor(changes);
+    assert.strictEqual(r.ok, false, JSON.stringify(changes));
+    assert.deepStrictEqual(Object.keys(r.errors), [field], JSON.stringify([changes, r.errors]));
+    assert(r.errors[field].includes(words), r.errors[field]);
+    assert.strictEqual(r.view, undefined);
+  }
+  assert(errorsFor({ changeMonth: "12" }).ok && errorsFor({ changeMonth: "19" }).ok, "right next to the pause is fine");
+  // A broken flat plan is reported by its own fields, not twice.
+  assert.deepStrictEqual(plain(errorsFor({ amount: "abc" })), { ok: false, errors: {}, notes: {} });
+  // The bot's limit applies to the new amount too, and says so.
+  const limited = errorsFor({ changeAmount: "5000000" });
+  assert(limited.ok && /^Limited to 1000000/.test(limited.notes.changeAmount), JSON.stringify(limited.notes));
+  assert.strictEqual(limited.events.change.amount, LIMITS.weeklyAmount.max);
+});
+
+test("Schedule: a crash inside the pause hits the balance with no contribution that period", () => {
+  // Year 1.4 is week 72, inside weeks 53–78.
+  const r = scheduleFor({ crashYear: "1.4" });
+  assert.strictEqual(r.sim.shockPeriod, 72);
+  assert.strictEqual(r.flat.sim.shockPeriod, 72);
+  assert.strictEqual(addedIn(r.sim, 72), 0);
+  assertClose(r.sim.finalValue, byHand((w) => (w >= 53 && w <= 78 ? 0 : w >= 105 ? 150 : 100), { crashPeriod: 72 }).balance, 1e-6);
+  assert(r.view.timing.at(-1).includes("It falls inside the pause, so there is no contribution that week."), r.view.timing.at(-1));
+  assert.deepStrictEqual(plain(r.view.years[1].notes), ["Paused 26 of 52 weeks", "Crash, week 72"]);
+
+  // Monthly: the crash in year 1.5 is the pause's last month.
+  const monthlyPlan = scheduleFor({ cadence: "monthly", amount: "400", changeAmount: "600", crashYear: "1.5" });
+  assert.strictEqual(monthlyPlan.sim.shockPeriod, 18);
+  // 18 months at 400 (24 less the 6 paused), then 96 at 600.
+  assert.strictEqual(monthlyPlan.view.schedule.contributed, "$64,800");
+  assert(monthlyPlan.view.timing.join("\n").includes("Pause, months 13–18: 6 contributions skipped."));
+  assert(monthlyPlan.view.timing.at(-1).includes("no contribution that month"));
+});
+
+test("Schedule: the figures add up and a goal is judged on the unrounded balance", () => {
+  for (const changes of [{}, { amount: "33.33", changeAmount: "10.75", currency: "chf" }, { returnPct: "-20", feePct: "2" }, { years: "50", returnPct: "200", amount: "999999", changeAmount: "1" }]) {
+    const { view } = scheduleFor(changes);
+    const n = (text) => planUnits(text);
+    for (const side of [view.flat, view.schedule]) assert.strictEqual(n(side.contributed) + n(side.growth), n(side.ending), JSON.stringify(changes));
+    for (const k of ["contributed", "growth", "ending"]) assert.strictEqual(n(view.schedule[k]) - n(view.flat[k]), n(view.diff[k]), k);
+  }
+  // No return, so the flat plan ends on exactly 52,000.
+  const flat = { returnPct: "0", crash: false };
+  assert.strictEqual(scheduleFor({ ...flat, goal: "52000" }).view.goal.flat, "On goal");
+  assert.strictEqual(scheduleFor({ ...flat, goal: "52000.4" }).view.goal.flat, "Under $1 short");
+  assert.strictEqual(scheduleFor({ ...flat, goal: "50000" }).view.goal.flat, "$2,000 above");
+  assert.strictEqual(scheduleFor(flat).view.goal, null, "no goal, no goal figures");
+});
+
+test("Schedule image: private by default, with the pause and change marked; amounts and goal only on opt-in", () => {
+  const Sim = loadDemoSimulator();
+  const form = { ...SCHEDULE_FORM, amount: "137.50", changeAmount: "206.25", goal: "123456" };
+  const make = (changes, options) => {
+    const image = Sim.scheduleImage(Sim.scheduleDemoView({ ...form, ...changes }), options);
+    assert(image.ok, image.error);
+    return image;
+  };
+  const off = make();
+  const text = svgTexts(off.svg).join("\n");
+  assert.strictEqual(off.amounts, false);
+  assert.strictEqual(off.fileName, "dca-simulator-schedule-private.png");
+  assert(!/[$€£¥]|CHF|USD|EUR|[Gg]oal/.test(text), text);
+  assert(!/\d{1,3}(,\d{3})+/.test(text) && !/\d{4,}/.test(text), text);
+  assert(!/137|206|123456/.test(off.svg), "no contribution or goal anywhere in the file");
+  assert(!/<metadata|<desc|<script|<image|href=|data-|<style|\sstyle=/.test(off.svg));
+  assert(/Illustrative, not a prediction/.test(text) && /Exact amounts hidden/.test(text));
+  assert(text.includes("Paused in months 13–18 · higher contribution from month 25") && /−30% crash/.test(text), text);
+  assert.strictEqual((off.svg.match(/<polyline/g) || []).length, 3);
+  assert(off.svg.includes('fill="#eef0f4"'), "the pause is shaded");
+  assert.deepStrictEqual(plain([off.model.pause.from, off.model.pause.to, off.model.change.year]), [1, 1.5, 2], "events at their weeks");
+  assert.deepStrictEqual(plain(off.model.stats.map((s) => s.value.slice(0, 3))), ["100", "135", "127", "171"]);
+  assert.strictEqual(make({ amount: "5", changeAmount: "7.5", currency: "chf", goal: "" }).svg, off.svg, "the image cannot reveal amounts");
+
+  const on = make({}, { amounts: true });
+  const shown = svgTexts(on.svg).join("\n");
+  assert.strictEqual(on.fileName, "dca-simulator-schedule-amounts.png");
+  assert(shown.includes("$137.50 every week") && shown.includes("a week from month 25") && /Goal \$123,456/.test(shown), shown);
+  assert.strictEqual(on.model.stats[0].value, "$71,500");
+
+  // A flat plan that puts in nothing is indexed on the schedule instead.
+  const zeroBase = make({ amount: "0", pauseFrom: "", pauseTo: "" });
+  assert.deepStrictEqual(plain(zeroBase.model.stats.map((s) => s.value)).slice(0, 2), ["0.0", "100.0"]);
+  assert(/all the money the schedule puts in = 100/.test(svgTexts(zeroBase.svg).join("\n")));
+
+  assert.strictEqual(Sim.scheduleImage(Sim.scheduleDemoView({ ...form, pauseTo: "1" })).ok, false);
+  assert.strictEqual(Sim.scheduleImage(null).ok, false);
+});
+
+test("Schedule: amounts keep their cents and currency code in the image; partial years read right", () => {
+  const Sim = loadDemoSimulator();
+  const result = scheduleFor({ currency: "chf", amount: "10.50", changeAmount: "0.40", returnPct: "0", crash: false, goal: "1" });
+  const image = Sim.scheduleImage(result, { amounts: true });
+  assert(image.model.subhead.includes("CHF 0.40 a week from month 25"), image.model.subhead);
+  assert(/Flat plan: CHF [\d,]+ above\./.test(image.model.footer.at(-1)), image.model.footer.at(-1));
+
+  assert.strictEqual(Sim.scheduleImage(result).indexedOn, "the flat plan");
+  assert.strictEqual(Sim.scheduleImage(scheduleFor({ amount: "0" })).indexedOn, "the schedule");
+
+  const short = scheduleFor({ ...NO_EVENTS, cadence: "monthly", years: "1.1", crash: false, pauseFrom: "13", pauseTo: "13" });
+  assert.strictEqual(short.view.years.at(-1).notes[0], "Paused 1 of 1 month");
+
+  // A crash at the very end is labelled left of its line, not off the image.
+  assert(/text-anchor="end">−30% crash</.test(Sim.scheduleImage(scheduleFor({ crashYear: "10" })).svg));
+  assert(!/text-anchor="end">−30% crash</.test(Sim.scheduleImage(scheduleFor({})).svg));
+});
+
+test("Image axis labels stay short at any size, so they fit the left margin", () => {
+  const { compactMoney } = require("./src/ui/svg");
+  assert.deepStrictEqual(
+    [25000, 1.5e6, 2e9, 999e9, 1e12, 2.5e12, 1.25e21].map((v) => compactMoney(v, "$")),
+    ["$25k", "$1.5M", "$2B", "$999B", "$1T", "$2.5T", "$1.25e21"]
+  );
+  const huge = { currency: "chf", amount: "1000000", years: "50", returnPct: "200", crash: false };
+  const Sim = loadDemoSimulator();
+  for (const amounts of [false, true]) for (const image of [Sim.scheduleImage(scheduleFor(huge), { amounts }), imageFor({ ...IMG_FORM, ...huge }, { amounts }).image]) {
+    // The labels end at x=108; 11 characters at 17px is about what fits before it.
+    const labels = [...image.svg.matchAll(/<text x="108"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    assert(labels.length > 2 && labels.every((label) => label.length <= 11), labels.join(" | "));
+  }
+});
+
+test("Schedule page: off by default, prefilled with the README example, and labelled illustrative", () => {
+  const html = demoFs.readFileSync("./demo/index.html", "utf8");
+  assert(/<input id="sim-schedule" name="schedule" type="checkbox" role="switch" autocomplete="off">/.test(html));
+  assert(/id="sim-schedule-fields" hidden/.test(html) && /id="sim-schedule-results" hidden/.test(html));
+  for (const field of ["pauseFrom", "pauseTo", "changeMonth", "changeAmount"]) {
+    assert(new RegExp(`id="sim-${field}"[^>]* value="${SCHEDULE_FORM[field]}"`).test(html), field);
+  }
+  assert(!/id="sim-goal"[^>]* value=/.test(html), "no goal until the visitor types one");
+
+  const page = loadSimulatorPage("", fakeClipboard());
+  assert.strictEqual(page.el("sim-schedule-results").hidden, true);
+  for (const [field, value] of Object.entries(SCHEDULE_FORM)) if (/^(pause|change)/.test(field)) page.el(`sim-${field}`).value = value;
+  page.el("sim-schedule").checked = true;
+  page.edit("goal", "");
+  assert.strictEqual(page.el("sim-schedule-results").hidden, false);
+  assert.strictEqual(page.el("sim-diff-ending").textContent, "+$23,027");
+  assert.strictEqual(page.el("sim-goal-row").hidden, true);
+  assert.strictEqual(page.el("sim-ending").textContent, "$66,043", "the flat results keep the flat plan");
+  page.edit("changeMonth", "15");
+  assert(/inside the pause/.test(page.el("sim-changeMonth-error").textContent));
+  assert.strictEqual(page.el("sim-schedule-output").hidden, true);
+  assert.strictEqual(page.el("sim-output").hidden, false);
+  page.el("sim-schedule").checked = false;
+  page.edit("changeMonth", "25");
+  assert.strictEqual(page.el("sim-schedule-results").hidden, true);
+});
+
+test("README contribution schedule example matches the simulation", () => {
+  const readme = demoFs.readFileSync(require.resolve("./README.md"), "utf8");
+  const section = readme.split("#### Change the contribution schedule")[1].split(/^#/m)[0];
+  const { view } = scheduleFor({ goal: "100000" });
+  for (const [label, key] of [["Money contributed", "contributed"], ["Projected growth", "growth"], ["Projected ending value", "ending"]]) {
+    assert(section.includes(`| ${label} | ${view.flat[key]} | ${view.schedule[key]} | ${view.diff[key]} |`), label);
+  }
+  assert(section.includes(`| Against a $100,000 goal | ${view.goal.flat} | ${view.goal.schedule} | ${view.goal.difference} |`), "goal row");
+  for (const words of ["months 13–18", "weeks 53–78", "26 contributions", "month 25", "week 105", "week 156"]) assert(section.includes(words), words);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 const localReplay = require("./scripts/import-replay");
 const fictionalMeta = {

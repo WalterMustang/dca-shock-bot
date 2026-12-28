@@ -93,6 +93,55 @@
           </div>
         </div>
 
+        <label class="toggle" for="sim-schedule">
+          <input id="sim-schedule" name="schedule" type="checkbox" role="switch" autocomplete="off">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span>Change the contribution schedule</span>
+        </label>
+        <div id="sim-schedule-fields" hidden>
+          <p class="hint schedule-intro">Months count from the start of the plan: month 13 is the first month of year 2. Leave both boxes of a row empty to skip it.</p>
+          <fieldset class="field schedule-event">
+            <legend>Pause <span class="unit">no contributions</span></legend>
+            <div class="field-pair">
+              <div class="field">
+                <label for="sim-pauseFrom">From month</label>
+                <input id="sim-pauseFrom" name="pauseFrom" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="13" aria-describedby="sim-pauseFrom-note sim-pauseFrom-error">
+                <p class="note" id="sim-pauseFrom-note" aria-live="polite"></p>
+                <p class="error" id="sim-pauseFrom-error" aria-live="polite"></p>
+              </div>
+              <div class="field">
+                <label for="sim-pauseTo">Through month</label>
+                <input id="sim-pauseTo" name="pauseTo" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="18" aria-describedby="sim-pauseTo-note sim-pauseTo-error">
+                <p class="note" id="sim-pauseTo-note" aria-live="polite"></p>
+                <p class="error" id="sim-pauseTo-error" aria-live="polite"></p>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset class="field schedule-event">
+            <legend>One later change</legend>
+            <div class="field-pair">
+              <div class="field">
+                <label for="sim-changeMonth">From month</label>
+                <input id="sim-changeMonth" name="changeMonth" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="25" aria-describedby="sim-changeMonth-note sim-changeMonth-error">
+                <p class="note" id="sim-changeMonth-note" aria-live="polite"></p>
+                <p class="error" id="sim-changeMonth-error" aria-live="polite"></p>
+              </div>
+              <div class="field">
+                <label for="sim-changeAmount">Amount <span class="unit" id="sim-changeAmount-unit">per week</span></label>
+                <input id="sim-changeAmount" name="changeAmount" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="150" aria-describedby="sim-changeAmount-note sim-changeAmount-error">
+                <p class="note" id="sim-changeAmount-note" aria-live="polite"></p>
+                <p class="error" id="sim-changeAmount-error" aria-live="polite"></p>
+              </div>
+            </div>
+          </fieldset>
+              <div class="field">
+                <label for="sim-goal">Savings goal <span class="unit">optional</span></label>
+                <input id="sim-goal" name="goal" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="sim-goal-note sim-goal-error">
+                <p class="note" id="sim-goal-note" aria-live="polite"></p>
+                <p class="error" id="sim-goal-error" aria-live="polite"></p>
+              </div>
+        </div>
+
         <details class="advanced">
           <summary>Advanced: fees and inflation</summary>
           <div class="field-pair">
@@ -115,6 +164,77 @@
 
       <section class="results" id="sim-results" aria-labelledby="sim-results-heading">
         <h3 class="section-label" id="sim-results-heading">Illustrative results <span class="muted">· not a prediction</span></h3>
+        <div id="sim-schedule-results" hidden>
+          <div id="sim-schedule-output">
+            <article class="card result" aria-live="polite">
+              <p class="result-label">Your schedule minus the flat plan <span class="tag">projected ending value</span></p>
+              <p class="big" id="sim-schedule-diff"></p>
+              <p id="sim-schedule-headline"></p>
+            </article>
+
+            <article class="card">
+              <table class="plan-table schedule-table">
+                <caption>Flat plan and your schedule, same assumptions, nominal</caption>
+                <thead>
+                  <tr>
+                    <td></td>
+                    <th scope="col">Flat plan</th>
+                    <th scope="col">Your schedule</th>
+                    <th scope="col">Difference</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Money contributed</th><td id="sim-flat-contributed"></td><td id="sim-sched-contributed"></td><td id="sim-diff-contributed"></td></tr>
+                  <tr><th scope="row">Projected growth</th><td id="sim-flat-growth"></td><td id="sim-sched-growth"></td><td id="sim-diff-growth"></td></tr>
+                  <tr class="strong"><th scope="row">Ending value</th><td id="sim-flat-ending"></td><td id="sim-sched-ending"></td><td id="sim-diff-ending"></td></tr>
+                  <tr id="sim-goal-row" hidden><th scope="row">Against <span id="sim-goal-target"></span> goal</th><td id="sim-flat-goal"></td><td id="sim-sched-goal"></td><td id="sim-diff-goal"></td></tr>
+                </tbody>
+              </table>
+              <p class="hint">Projected growth is the ending value minus the money put in, so it can be negative.</p>
+              <ul class="hint schedule-timing" id="sim-schedule-timing" aria-label="Cadence and event timing"></ul>
+            </article>
+
+            <details class="card year-breakdown">
+              <summary>Year-by-year schedule</summary>
+              <table>
+                <caption>Put in during each year, and the balance at its end, nominal</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Year</th>
+                    <th scope="col">Put in that year</th>
+                    <th scope="col">Your schedule</th>
+                    <th scope="col">Flat plan</th>
+                  </tr>
+                </thead>
+                <tbody id="sim-schedule-rows"></tbody>
+              </table>
+            </details>
+
+            <div class="downloads share-actions">
+              <button type="button" class="button" id="sim-sched-share-open" aria-expanded="false" aria-controls="sim-sched-share">🖼️ Download schedule image</button>
+              <p class="note" id="sim-sched-share-hint" aria-live="polite"></p>
+            </div>
+            <section class="card share-card" id="sim-sched-share" aria-labelledby="sim-sched-share-title" hidden>
+              <h3 class="share-title" id="sim-sched-share-title" tabindex="-1">Schedule image preview</h3>
+              <img class="replay-chart" id="sim-sched-share-preview" width="1200" height="675" alt="Preview of the image you can download: your contribution schedule against the flat plan">
+              <label class="toggle" for="sim-sched-share-amounts">
+                <input id="sim-sched-share-amounts" type="checkbox" role="switch">
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span>Show monetary amounts in the image</span>
+              </label>
+              <p class="note" id="sim-sched-share-privacy" aria-live="polite"></p>
+              <div class="downloads">
+                <button type="button" class="button" id="sim-sched-share-png">Download PNG</button>
+                <button type="button" class="button secondary" id="sim-sched-share-svg">SVG</button>
+                <button type="button" class="button secondary" id="sim-sched-share-close">Close</button>
+              </div>
+              <p class="note" id="sim-sched-share-note" aria-live="polite"></p>
+            </section>
+          </div>
+          <p class="card invalid" id="sim-schedule-invalid" hidden></p>
+          <h3 class="section-label">Original flat plan <span class="muted">· without your schedule</span></h3>
+          <p class="hint">The chart, cards, image and CSV below are the flat plan only.</p>
+        </div>
         <div id="sim-output">
           <figure class="card chart-card">
             <figcaption class="result-label" id="sim-chart-title">Contributed vs projected balance</figcaption>

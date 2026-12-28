@@ -9,12 +9,15 @@
   var Coach = window.DcaCoach;
   var SVG = "http://www.w3.org/2000/svg";
   var FIELDS = ["amount", "years", "returnPct", "feePct", "inflationPct", "crashSize", "crashYear"];
+  var SCHEDULE_FIELDS = ["pauseFrom", "pauseTo", "changeMonth", "changeAmount", "goal"];
   var PRESET_INFO = { base: "Base", bull: "Bull", pain: "Pain" };
   var form = document.getElementById("sim-form");
   var crashToggle = document.getElementById("sim-crash");
+  var scheduleToggle = document.getElementById("sim-schedule");
   var currency = document.getElementById("sim-currency");
 
   var lastResult = null;
+  var lastSchedule = null;
   // The preset the copied link opens: the last one loaded, also after its values were edited.
   var sharedPreset = null;
   // Counts copies and edits, so a slow clipboard answer is ignored once the visitor has moved on.
@@ -121,11 +124,12 @@
     // Open Advanced when one of its fields needs attention.
     if (!result.ok && (result.errors.feePct || result.errors.inflationPct)) form.querySelector(".advanced").open = true;
 
+    renderSchedule(result.ok);
     el("sim-output").hidden = !result.ok;
     el("sim-invalid").hidden = result.ok;
     if (!result.ok) {
       lastResult = null;
-      refreshShare();
+      planPreview.refresh();
       refreshCsv();
       return;
     }
@@ -150,7 +154,7 @@
     drawChart(v);
     renderYearBreakdown(v);
     lastResult = result;
-    refreshShare();
+    planPreview.refresh();
     refreshCsv();
   }
 
@@ -243,77 +247,163 @@
     box.appendChild(root);
   }
 
-  // ── Download image (built in the browser from the plan on screen; nothing is uploaded) ──
-  var shareCard = el("sim-share");
-  var shareOpen = el("sim-share-open");
-  var shareAmounts = el("sim-share-amounts");
-  var shareImage = null;
-  var shareUrl = null;
+  // ── Contribution schedule (compared with the flat plan above the flat results) ──
+  function renderSchedule(flatOk) {
+    var on = scheduleToggle.checked;
+    el("sim-schedule-fields").hidden = !on;
+    setText("sim-changeAmount-unit", cadence() === "monthly" ? "per month" : "per week");
+    var values = readForm();
+    SCHEDULE_FIELDS.forEach(function (field) { values[field] = input(field).value; });
+    var result = on && flatOk ? Sim.scheduleDemoView(values) : null;
 
+    SCHEDULE_FIELDS.forEach(function (field) {
+      var error = result && !result.ok ? (result.errors[field] || "") : "";
+      setText("sim-" + field + "-error", error);
+      setText("sim-" + field + "-note", (result && result.notes[field]) || "");
+      input(field).setAttribute("aria-invalid", error ? "true" : "false");
+    });
+    el("sim-schedule-results").hidden = !result;
+    lastSchedule = result && result.ok ? result : null;
+    if (result) {
+      el("sim-schedule-output").hidden = !result.ok;
+      el("sim-schedule-invalid").hidden = result.ok;
+      setText("sim-schedule-invalid", result.ok ? "" : (result.errors.plan || "Fix the highlighted schedule value to see the comparison."));
+    }
+    if (lastSchedule) showSchedule(lastSchedule.view);
+    schedulePreview.refresh();
+  }
+
+  function showSchedule(v) {
+    setText("sim-schedule-diff", v.diff.ending);
+    setText("sim-schedule-headline", v.headline);
+    ["contributed", "growth", "ending"].forEach(function (key) {
+      setText("sim-flat-" + key, v.flat[key]);
+      setText("sim-sched-" + key, v.schedule[key]);
+      setText("sim-diff-" + key, v.diff[key]);
+    });
+    el("sim-goal-row").hidden = !v.goal;
+    if (v.goal) {
+      setText("sim-goal-target", v.goal.target);
+      setText("sim-flat-goal", v.goal.flat);
+      setText("sim-sched-goal", v.goal.schedule);
+      setText("sim-diff-goal", v.goal.difference);
+    }
+
+    el("sim-schedule-timing").replaceChildren.apply(el("sim-schedule-timing"), v.timing.map(function (line) {
+      var item = document.createElement("li");
+      item.textContent = line;
+      return item;
+    }));
+
+    el("sim-schedule-rows").replaceChildren.apply(el("sim-schedule-rows"), v.years.map(function (year) {
+      var row = document.createElement("tr");
+      var heading = row.appendChild(document.createElement("th"));
+      heading.scope = "row";
+      heading.textContent = year.year + (year.partial ? " (partial)" : "");
+      year.notes.forEach(function (note) {
+        var detail = heading.appendChild(document.createElement("span"));
+        detail.className = "cell-detail";
+        detail.textContent = note;
+      });
+      [year.added, year.ending, year.flat].forEach(function (amount) {
+        row.appendChild(document.createElement("td")).textContent = amount;
+      });
+      return row;
+    }));
+  }
+
+  // ── Download image (built in the browser from the plan on screen; nothing is uploaded) ──
   var PRIVATE_TEXT = "Private by default: the chart is indexed so the money put in by the end is 100. " +
     "No contribution, balance or currency amount appears in the image, in its text or in its file.";
   var AMOUNTS_TEXT = "Monetary amounts are on: the contribution, the money put in and the balances (totals rounded to whole currency units) are readable by anyone you send this image to.";
-
-  function dropShareUrl() {
-    if (shareUrl) URL.revokeObjectURL(shareUrl);
-    shareUrl = null;
+  // A flat plan that puts in nothing is indexed on the schedule instead, and the page says which.
+  function schedulePrivateText(image) {
+    return "Private by default: the chart is indexed so the money " + image.indexedOn + " puts in by the end is 100. " +
+      "No contribution, goal, balance or currency amount appears in the image, in its text or in its file. The months of your schedule and the shape of the change do.";
   }
+  var SCHEDULE_AMOUNTS_TEXT = "Monetary amounts are on: the contributions, any goal and the balances (totals rounded to whole currency units) are readable by anyone you send this image to.";
 
-  function closeShare(focusButton) {
-    shareCard.hidden = true;
-    shareOpen.setAttribute("aria-expanded", "false");
-    el("sim-share-preview").removeAttribute("src");
-    dropShareUrl();
-    shareImage = null;
-    if (focusButton) shareOpen.focus();
-  }
+  /**
+   * A "Download image" button with its preview, on the elements named `prefix`, `prefix`-open and
+   * so on. `build(amounts)` returns the image for what is on screen, or null when there is none.
+   * `privateText` is the privacy note with amounts off, as text or a function of the image.
+   */
+  function imagePreview(prefix, build, privateText, amountsText) {
+    var shareCard = el(prefix);
+    var shareOpen = el(prefix + "-open");
+    var shareAmounts = el(prefix + "-amounts");
+    var shareImage = null;
+    var shareUrl = null;
 
-  // Rebuild the preview from the current plan, so it always matches what is on screen.
-  function refreshShare() {
-    var image = lastResult ? Sim.simulatorImage(lastResult, { amounts: shareAmounts.checked }) : { ok: false, error: "" };
-    shareOpen.disabled = !image.ok;
-    setText("sim-share-hint", lastResult && !image.ok ? image.error : "");
-    if (!image.ok) {
-      if (!shareCard.hidden) closeShare(false);
-      return;
+    function dropShareUrl() {
+      if (shareUrl) URL.revokeObjectURL(shareUrl);
+      shareUrl = null;
     }
-    if (shareCard.hidden) return;
-    shareImage = image;
-    dropShareUrl();
-    shareUrl = window.DcaExport.svgUrl(image.svg);
-    el("sim-share-preview").src = shareUrl;
-    setText("sim-share-privacy", image.amounts ? AMOUNTS_TEXT : PRIVATE_TEXT);
-    setText("sim-share-note", "");
+
+    function closeShare(focusButton) {
+      shareCard.hidden = true;
+      shareOpen.setAttribute("aria-expanded", "false");
+      el(prefix + "-preview").removeAttribute("src");
+      dropShareUrl();
+      shareImage = null;
+      if (focusButton) shareOpen.focus();
+    }
+
+    // Rebuild the preview from the current plan, so it always matches what is on screen.
+    function refresh() {
+      var image = build(shareAmounts.checked);
+      shareOpen.disabled = !image || !image.ok;
+      setText(prefix + "-hint", image && !image.ok ? image.error : "");
+      if (!image || !image.ok) {
+        if (!shareCard.hidden) closeShare(false);
+        return;
+      }
+      if (shareCard.hidden) return;
+      shareImage = image;
+      dropShareUrl();
+      shareUrl = window.DcaExport.svgUrl(image.svg);
+      el(prefix + "-preview").src = shareUrl;
+      setText(prefix + "-privacy", image.amounts ? amountsText : typeof privateText === "function" ? privateText(image) : privateText);
+      setText(prefix + "-note", "");
+    }
+
+    shareOpen.addEventListener("click", function () {
+      if (!shareCard.hidden) { closeShare(true); return; }
+      shareAmounts.checked = false; // every preview starts private
+      shareCard.hidden = false;
+      shareOpen.setAttribute("aria-expanded", "true");
+      refresh();
+      el(prefix + "-title").focus();
+      if (shareCard.scrollIntoView) shareCard.scrollIntoView({ block: "nearest" });
+    });
+    shareAmounts.addEventListener("change", refresh);
+    el(prefix + "-close").addEventListener("click", function () { closeShare(true); });
+    shareCard.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") { event.preventDefault(); closeShare(true); }
+    });
+
+    el(prefix + "-png").addEventListener("click", function () {
+      if (!shareImage || !shareUrl) return;
+      var name = shareImage.fileName;
+      setText(prefix + "-note", "");
+      window.DcaExport.pngFromImage(shareUrl).then(function (blob) {
+        window.DcaExport.save(blob, name);
+      }, function (error) { setText(prefix + "-note", error.message); });
+    });
+    el(prefix + "-svg").addEventListener("click", function () {
+      if (!shareImage) return;
+      window.DcaExport.save(new Blob([shareImage.svg], { type: "image/svg+xml;charset=utf-8" }), shareImage.fileName.replace(/\.png$/, ".svg"));
+    });
+
+    return { refresh: refresh };
   }
 
-  shareOpen.addEventListener("click", function () {
-    if (!shareCard.hidden) { closeShare(true); return; }
-    shareAmounts.checked = false; // every preview starts private
-    shareCard.hidden = false;
-    shareOpen.setAttribute("aria-expanded", "true");
-    refreshShare();
-    el("sim-share-title").focus();
-    if (shareCard.scrollIntoView) shareCard.scrollIntoView({ block: "nearest" });
-  });
-  shareAmounts.addEventListener("change", refreshShare);
-  el("sim-share-close").addEventListener("click", function () { closeShare(true); });
-  shareCard.addEventListener("keydown", function (event) {
-    if (event.key === "Escape") { event.preventDefault(); closeShare(true); }
-  });
-
-  el("sim-share-png").addEventListener("click", function () {
-    if (!shareImage || !shareUrl) return;
-    var name = shareImage.fileName;
-    setText("sim-share-note", "");
-    window.DcaExport.pngFromImage(shareUrl).then(function (blob) {
-      window.DcaExport.save(blob, name);
-    }, function (error) { setText("sim-share-note", error.message); });
-  });
-  el("sim-share-svg").addEventListener("click", function () {
-    if (!shareImage) return;
-    window.DcaExport.save(new Blob([shareImage.svg], { type: "image/svg+xml;charset=utf-8" }), shareImage.fileName.replace(/\.png$/, ".svg"));
-  });
-
+  var planPreview = imagePreview("sim-share", function (amounts) {
+    return lastResult ? Sim.simulatorImage(lastResult, { amounts: amounts }) : null;
+  }, PRIVATE_TEXT, AMOUNTS_TEXT);
+  var schedulePreview = imagePreview("sim-sched-share", function (amounts) {
+    return lastSchedule ? Sim.scheduleImage(lastSchedule, { amounts: amounts }) : null;
+  }, schedulePrivateText, SCHEDULE_AMOUNTS_TEXT);
   // ── Download CSV (the full series of the plan on screen; nothing is uploaded) ──
   function refreshCsv() {
     var empty = !lastResult || lastResult.sim.series.length === 0;

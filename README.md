@@ -101,6 +101,26 @@ Amounts have two decimals, a dot and no thousands separators. The `usd` suffix f
 
 **Copy preset link** (Simulator) copies a link that opens the Base, Bull or Pain preset: [`#preset=base`](https://waltermustang.github.io/dca-shock-bot/#preset=base), [`#preset=bull`](https://waltermustang.github.io/dca-shock-bot/#preset=bull) or [`#preset=pain`](https://waltermustang.github.io/dca-shock-bot/#preset=pain). It holds only the preset's name, never your inputs: after you change a value it still opens the original preset, and the page says so. An unknown name opens the usual default.
 
+#### Change the contribution schedule
+
+In **Simulator**, switch on **Change the contribution schedule** to add a pause and one later change to the regular amount, and compare the result with the same plan left flat. To reproduce this example, start from the **Base** preset ($100 a week, 10 years, 7% a year, a 30% crash in year 3), switch the schedule on (it opens with a pause in months 13–18 and $150 from month 25) and enter a savings goal of `100000`:
+
+| Illustrative result in USD | Flat plan | With the schedule | Difference |
+| --- | --- | --- | --- |
+| Money contributed | $52,000 | $70,200 | +$18,200 |
+| Projected growth | $14,043 | $18,870 | +$4,827 |
+| Projected ending value | $66,043 | $89,070 | +$23,027 |
+| Against a $100,000 goal | $33,957 short | $10,930 short | +$23,027 |
+
+These are illustrative assumptions, not predictions.
+
+- **Cadence.** One contribution at the start of each week (52 a year) or month (12 a year), which then gets that period's return and fee.
+- **Months** are counted from the start of the plan, not the calendar. A week belongs to the month it starts in, so months 13–18 are weeks 53–78 (26 contributions skipped) and month 25 begins with week 105.
+- **Pause and change.** A pause adds nothing while the balance stays invested; afterwards the regular amount is whatever it is by then. A change month inside the pause is refused.
+- **Crash.** Both plans get it at the same point, here at the end of week 156, after that week's contribution and return, even if it falls inside the pause.
+
+The page also lists each year, with the money put in that year and both balances. **Download schedule image** follows the same rule as the Simulator image: private by default (indexed so the flat plan's money put in is 100, with no amounts or goal), and amounts only if you switch them on. The months of your schedule and the shape of the curves do show. The chart, cards, CSV and preset links below the comparison stay those of the flat plan. Telegram commands are unchanged.
+
 Maintainers can [validate local historical data and inspect coverage](docs/historical.md).
 
 **[Replay](https://waltermustang.github.io/dca-shock-bot/#replay)** is historical, not illustrative: it replays $100 of BTC/USD bought every Monday from 4 Jan 2021 to 29 Dec 2025 (261 buys) on real past prices, price only, and offers the chart as an SVG or PNG download stating the dates, amount, data source, result and demo URL. The prices are [Coin Metrics Community Data](https://github.com/coinmetrics/data) at a pinned commit and are **not MIT licensed**: they are CC BY-NC 4.0 (non-commercial, with attribution). See [data/replay/README.md](data/replay/README.md) for the license, the import command and how to add another dataset; the replay logic in `src/replay/` does not depend on any one dataset.

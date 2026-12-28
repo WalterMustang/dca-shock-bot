@@ -12,8 +12,12 @@ const COLORS = { balance: "#2563eb", contributed: "#5d6370", noCrash: "#15803d",
  *   symbol:string|null, years:number, crashYear:number|null, crashLabel:string|null,
  *   points:Array<{year:number, contributed:number, balance:number, noCrash:number|null}>,
  *   legend:{balance:string, contributed:string, noCrash:string|null},
- *   stats:Array<{label:string, value:string}>, footer:string[], url:string}} m
+ *   stats:Array<{label:string, value:string}>, footer:string[], url:string,
+ *   subhead?:string, pause?:{from:number, to:number, label:string}|null,
+ *   change?:{year:number, label:string}|null}} m
  *   symbol null draws an index axis (plain numbers); otherwise money labels with that symbol.
+ *   subhead, pause and change are the contribution schedule's: a second headline line, a shaded
+ *   span of years and a marker.
  * @returns {string} A standalone SVG document
  */
 function renderSimulatorImageSvg(m) {
@@ -39,10 +43,21 @@ function renderSimulatorImageSvg(m) {
   out.push(`<rect x="60" y="96" width="${pill}" height="34" rx="17" fill="#fff4d6" stroke="#e0b44c"/>`);
   text(76, 119, m.label, 'font-size="19" font-weight="600" fill="#6b4a00"');
   if (m.note) text(60 + pill + 16, 119, m.note, `font-size="18" fill="${COLORS.soft}"`);
-  text(60, 168, m.headline, `font-size="21" fill="${COLORS.soft}"`);
+  // A second headline line moves the rows around it apart.
+  const headY = m.subhead ? 160 : 168;
+  const legendY = m.subhead ? 212 : 198;
+  text(60, headY, m.headline, `font-size="21" fill="${COLORS.soft}"`);
+  if (m.subhead) text(60, headY + 26, m.subhead, `font-size="19" font-weight="600" fill="${COLORS.text}"`);
   text(left, top - 14, m.axisCaption, `font-size="16" fill="${COLORS.muted}"`);
 
-  const axisLabel = (v) => (m.symbol === null ? String(Math.round(v * 10) / 10) : compactMoney(v, m.symbol));
+  // Under the grid and the lines, so it hides neither.
+  if (m.pause) {
+    const x1 = x(m.pause.from), x2 = x(Math.min(m.pause.to, years));
+    out.push(`<rect x="${x1.toFixed(1)}" y="${top}" width="${Math.max(2, x2 - x1).toFixed(1)}" height="${bottom - top}" fill="#eef0f4"/>`);
+  }
+
+  // Index numbers are shown in full until they would no longer fit, then shortened like money.
+  const axisLabel = (v) => (m.symbol === null && v < 1e9 ? String(Math.round(v * 10) / 10) : compactMoney(v, m.symbol || ""));
   for (let v = 0; v <= yTop + step / 2; v += step) {
     out.push(`<line x1="${left}" x2="${right}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#e3e5ea" stroke-width="1"/>`);
     text(left - 12, (y(v) + 6).toFixed(1), axisLabel(v), `font-size="17" fill="${COLORS.muted}" text-anchor="end"`);
@@ -57,20 +72,34 @@ function renderSimulatorImageSvg(m) {
   if (m.crashYear !== null && m.crashLabel) {
     const cx = x(m.crashYear).toFixed(1);
     out.push(`<line x1="${cx}" x2="${cx}" y1="${top}" y2="${bottom}" stroke="${COLORS.crash}" stroke-width="2" stroke-dasharray="6 5"/>`);
-    text(Number(cx) + 8, top + 22, m.crashLabel, `font-size="18" font-weight="600" fill="${COLORS.crash}"`);
+    // Left of the line when it would otherwise run off the image (a crash at the end of the plan).
+    const end = Number(cx) + 8 + m.crashLabel.length * 10.5 > W - 10;
+    text(Number(cx) + (end ? -8 : 8), top + 22, m.crashLabel, `font-size="18" font-weight="600" fill="${COLORS.crash}"${end ? ' text-anchor="end"' : ""}`);
   }
   const path = (key) => m.points.map((p) => `${x(p.year).toFixed(1)},${y(p[key]).toFixed(1)}`).join(" ");
   if (m.legend.noCrash) out.push(`<polyline points="${path("noCrash")}" fill="none" stroke="${COLORS.noCrash}" stroke-width="3" stroke-linejoin="round"/>`);
   out.push(`<polyline points="${path("contributed")}" fill="none" stroke="${COLORS.contributed}" stroke-width="3" stroke-dasharray="3 6" stroke-linecap="round"/>`);
   out.push(`<polyline points="${path("balance")}" fill="none" stroke="${COLORS.balance}" stroke-width="4" stroke-linejoin="round"/>`);
 
+  // Schedule labels sit at the bottom of the plot, on two rows, clear of the crash label at the top.
+  const marker = (mx, my, label) => {
+    const end = mx > right - label.length * 9.5 - 8;
+    text((end ? mx - 6 : mx + 6).toFixed(1), my, label, `font-size="16" font-weight="600" fill="${COLORS.text}" stroke="#ffffff" stroke-width="4" paint-order="stroke" text-anchor="${end ? "end" : "start"}"`);
+  };
+  if (m.change) {
+    const cx = x(m.change.year);
+    out.push(`<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${top}" y2="${bottom}" stroke="${COLORS.muted}" stroke-width="2" stroke-dasharray="2 4"/>`);
+    marker(cx, bottom - 10, m.change.label);
+  }
+  if (m.pause) marker(x(m.pause.from), bottom - 32, m.pause.label);
+
   // Legend: one row above the plot, so it never sits on a line or the crash marker.
   const rows = [[COLORS.balance, 'stroke-width="4"', m.legend.balance], [COLORS.contributed, 'stroke-width="3" stroke-dasharray="3 6" stroke-linecap="round"', m.legend.contributed]];
   if (m.legend.noCrash) rows.push([COLORS.noCrash, 'stroke-width="3"', m.legend.noCrash]);
   let lx = 60;
   rows.forEach(([color, attrs, label]) => {
-    out.push(`<line x1="${lx}" x2="${lx + 36}" y1="198" y2="198" stroke="${color}" ${attrs}/>`);
-    text(lx + 46, 204, label, `font-size="18" fill="${COLORS.text}"`);
+    out.push(`<line x1="${lx}" x2="${lx + 36}" y1="${legendY}" y2="${legendY}" stroke="${color}" ${attrs}/>`);
+    text(lx + 46, legendY + 6, label, `font-size="18" fill="${COLORS.text}"`);
     lx += 46 + Math.round(label.length * 9.6) + 34;
   });
 
@@ -84,7 +113,8 @@ function renderSimulatorImageSvg(m) {
     text(sx, 540, s.label, `font-size="17" fill="${COLORS.muted}"`);
     text(sx, 574, s.value, `font-size="${statSize}" font-weight="700" fill="${COLORS.text}"`);
   });
-  m.footer.forEach((line, i) => text(60, 612 + i * 22, line, `font-size="15" fill="${COLORS.muted}"`));
+  // A goal line with very long amounts is squeezed to the image's width instead of running off it.
+  m.footer.forEach((line, i) => text(60, 612 + i * 22, line, `font-size="15" fill="${COLORS.muted}"${line.length > 155 ? ` textLength="${W - 120}" lengthAdjust="spacingAndGlyphs"` : ""}`));
   out.push("</svg>");
   return out.join("\n") + "\n";
 }

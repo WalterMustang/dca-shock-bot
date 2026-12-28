@@ -448,7 +448,20 @@ code { font-size: 0.95em; }
 .plan-table tbody th { text-align: left; font-weight: 500; color: var(--muted); }
 .plan-table .strong td { font-weight: 700; }
 
+/* Simulator: the contribution schedule */
+.schedule-intro { margin: 0 0 0.6rem; }
+.schedule-event { border: 0; padding: 0; margin-inline: 0; min-width: 0; }
+.schedule-event legend { font-weight: 600; margin-bottom: 0.3rem; padding: 0; }
+.schedule-event .field { margin-bottom: 0; }
+.schedule-event .field label { font-weight: 500; }
+.schedule-table thead td { width: 28%; }
+.schedule-table td, .schedule-table th { overflow-wrap: anywhere; }
+.schedule-table thead th { overflow-wrap: normal; }
+.schedule-timing { padding-left: 1.1rem; }
+.schedule-timing li { margin-bottom: 0.3rem; }
+
 @media (max-width: 460px) {
+  .schedule-table { font-size: 0.8rem; }
   .cmp-table-card { padding-inline: 0.7rem; }
   .cmp-table { font-size: 0.78rem; }
   .cmp-table tbody th { font-size: 0.74rem; }
@@ -461,6 +474,8 @@ code { font-size: 0.95em; }
 @media (max-width: 350px) {
   .cmp-modes span { font-size: 0.85rem; }
   .plan-table { font-size: 0.82rem; }
+  .schedule-table { font-size: 0.7rem; }
+  .schedule-table th, .schedule-table td { padding-inline: 0.1rem; }
   .tab { padding: 0; font-size: 0.75rem; }
   .year-breakdown table { font-size: 0.8rem; }
 }

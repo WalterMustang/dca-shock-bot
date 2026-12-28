@@ -16,9 +16,12 @@ function niceStep(max, count) {
   return (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
 }
 
-/** "$25k", "$1.5M": short axis labels, the same in every locale. */
+/** "$25k", "$1.5M", "$2.5e21": short axis labels, the same in every locale. */
 function compactMoney(value, symbol) {
   const trim = (n) => String(Math.round(n * 10) / 10);
+  // Past trillions a suffix no longer keeps the label inside the image's left margin.
+  if (value >= 1e15) return `${symbol}${Number(value.toPrecision(3)).toExponential().replace("+", "")}`;
+  if (value >= 1e12) return `${symbol}${trim(value / 1e12)}T`;
   if (value >= 1e9) return `${symbol}${trim(value / 1e9)}B`;
   if (value >= 1e6) return `${symbol}${trim(value / 1e6)}M`;
   if (value >= 1e3) return `${symbol}${trim(value / 1e3)}k`;
