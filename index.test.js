@@ -3345,6 +3345,95 @@ function loadSimulatorPage(hash, clipboard) {
   };
 }
 
+test("Simulator plan links reproduce the full calculation and omit inactive private fields", () => {
+  const Sim = loadDemoSimulator();
+  const page = { protocol: "https:", origin: "https://example.test", pathname: "/demo/", search: "?secret", hash: "#coach" };
+  for (const cadence of ["weekly", "monthly"]) {
+    for (const schedule of [false, true]) {
+      for (const crash of [true, false]) {
+        const form = {
+          ...Sim.presetForm("base"), cadence, crash, currency: "chf", amount: "123,45",
+          feePct: "0.25", inflationPct: "2.5", schedule, pauseFrom: "13", pauseTo: "18",
+          changeMonth: "25", changeAmount: "150", goal: cadence === "weekly" ? "100000" : ""
+        };
+        const link = Sim.planLink(form, page);
+        assert(link.startsWith("https://example.test/demo/#plan=1:"));
+        const restored = Sim.planFromHash(new URL(link).hash);
+        assert.strictEqual("goal" in restored, schedule);
+        assert.strictEqual("crashYear" in restored, crash);
+        const run = schedule ? Sim.scheduleDemoView : Sim.simulatorDemoView;
+        assert(run(form).ok);
+        assert.deepStrictEqual(run(restored), run(form));
+      }
+    }
+  }
+});
+
+test("Simulator plan links reject incomplete, forged, oversized and clamped plans atomically", () => {
+  const Sim = loadDemoSimulator();
+  const form = {
+    ...Sim.presetForm("base"), currency: "usd", schedule: true, pauseFrom: "13", pauseTo: "18",
+    changeMonth: "25", changeAmount: "150", goal: ""
+  };
+  const hash = Sim.planLink(form, { protocol: "file:" }).split("#")[1];
+  const encode = json => "#plan=1:" + encodeURIComponent(json);
+  const json = decodeURIComponent(hash.slice("plan=1:".length));
+  const valid = JSON.parse(json);
+  assert(Sim.planFromHash("#" + hash));
+  for (const key of Object.keys(valid)) {
+    const partial = { ...valid };
+    delete partial[key];
+    assert.strictEqual(Sim.planFromHash(encode(JSON.stringify(partial))), null, key);
+  }
+  for (const edit of [
+    { currency: "constructor" }, { cadence: "daily" }, { crash: 1 }, { schedule: "true" },
+    { years: "999" }, { crashYear: "11" }, { amount: "1,000" }, { feePct: "999" },
+    { goal: "-5" }, { pauseFrom: "2024-02-30" }, { pauseTo: "12" }, { changeMonth: "14" },
+    { changeMonth: "121" }, { changeAmount: "999999999" }, { pauseTo: "" }, { goal: "<script>" },
+    { amount: ["10"] }, { extra: true }
+  ]) assert.strictEqual(Sim.planFromHash(encode(JSON.stringify({ ...valid, ...edit }))), null);
+
+  const page = loadSimulatorPage("", fakeClipboard());
+  page.edit("amount", "222");
+  for (const bad of ["#plan=2:" + hash.slice(7), "#plan=%XX", "#plan=1:%", "#plan=1:" + "0".repeat(1024),
+    encode('{"__proto__":{},' + json.slice(1)), encode('{"amount":"99",' + json.slice(1)), "#" + hash.slice(0, -3)]) {
+    page.changeHash(bad);
+    assert.match(page.el("sim-plan-error").textContent, /No changes applied/);
+    assert.strictEqual(page.el("sim-amount").value, "222");
+    assert.strictEqual(page.el("sim-schedule").checked, false);
+  }
+});
+
+test("Simulator page requires fresh consent, restores the schedule and drops stale links", () => {
+  const board = fakeClipboard();
+  const page = loadSimulatorPage("", board);
+  const consent = page.el("sim-plan-consent");
+  const copy = page.el("sim-plan-copy");
+  page.el("sim-schedule").checked = true;
+  page.edit("goal", "100000");
+  copy.listeners.click();
+  assert.strictEqual(board.text, null);
+  consent.checked = true;
+  consent.listeners.change();
+  copy.listeners.click();
+  assert(!consent.checked && copy.disabled);
+  const restored = loadSimulatorPage(new URL(board.text).hash, fakeClipboard());
+  assert(restored.el("sim-schedule").checked);
+  assert.strictEqual(restored.el("sim-goal").value, "100000");
+  assert.strictEqual(restored.el("sim-pauseFrom").value, "");
+  for (const id of ["sim-share-amounts", "sim-sched-share-amounts"]) {
+    restored.el(id).checked = true;
+    restored.changeHash(new URL(board.text).hash);
+    assert.strictEqual(restored.el(id).checked, false);
+  }
+  assert(restored.el("sim-plan-copy").disabled);
+  restored.edit("goal", "200000");
+  assert.strictEqual(restored.location.hash, "");
+  page.edit("goal", "300000");
+  board.fail();
+  assert(page.el("sim-plan-link").hidden);
+});
+
 test("Simulator page: the chart leaves room for CHF axis labels", () => {
   const page = loadSimulatorPage("", fakeClipboard());
   page.el("sim-currency").value = "chf";

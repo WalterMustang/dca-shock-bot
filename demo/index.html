@@ -42,7 +42,8 @@
         </div>
       </div>
 
-      <form id="sim-form" class="card form" novalidate>
+      <p class="error" id="sim-plan-error" role="alert"></p>
+      <form autocomplete="off" id="sim-form" class="card form" novalidate>
         <div class="field">
           <label for="sim-amount">Contribution <span class="unit" id="sim-amount-unit">per week</span></label>
           <div class="input-row">
@@ -161,6 +162,19 @@
           </div>
         </details>
       </form>
+
+      <section class="card form" aria-labelledby="sim-plan-title">
+        <h3 id="sim-plan-title">Share this plan</h3>
+        <p id="sim-plan-warning">This link contains private financial inputs, including amounts, any active schedule and goal. Anyone receiving it can read them. It may remain in browser history.</p>
+        <label class="toggle" for="sim-plan-consent">
+          <input type="checkbox" id="sim-plan-consent" autocomplete="off" aria-describedby="sim-plan-warning">
+          <span class="toggle-track" aria-hidden="true"></span>
+          Include my private inputs in the link
+        </label>
+        <button type="button" class="button secondary" id="sim-plan-copy" disabled>Copy plan link</button>
+        <p class="note" id="sim-plan-note" role="status"></p>
+        <input id="sim-plan-link" type="text" readonly aria-label="Private plan link" autocomplete="off" hidden>
+      </section>
 
       <section class="results" id="sim-results" aria-labelledby="sim-results-heading">
         <h3 class="section-label" id="sim-results-heading">Illustrative results <span class="muted">· not a prediction</span></h3>
