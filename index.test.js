@@ -2469,6 +2469,11 @@ test("Demo reads unambiguous phone input and refuses ambiguous amounts; Telegram
   }
   const target = coach.coachDemoView({ target: "100,000", monthly: "500", deadline: "10" }, { currency: "chf" });
   assert(!target.ok && target.errors.target.includes("could mean 100000 or 100"), JSON.stringify(target.errors));
+  // The thousands reading is a number, without the zeros left in front once the separator goes.
+  for (const text of ["0.004", "0,004"]) {
+    const { errors } = monthly(text);
+    assert(errors.monthly.includes("could mean 4 or 0.004. Type 4 without a separator"), errors.monthly);
+  }
   assert(monthly("1 000").errors.monthly.includes("1000.50"), "other input gets the format hint");
   assert.strictEqual(monthly("500,5,0").ok, false);
 

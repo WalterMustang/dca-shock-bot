@@ -207,7 +207,8 @@ function coachDemoView(answers, options = {}) {
 function coachFieldError(field, reason, curr, raw) {
   if (reason === "ambiguous") {
     const s = String(raw).trim();
-    const digits = s.replace(/[.,]/, "");
+    // As a number, so "0.004" is offered as 4 or 0.004, never as "0004".
+    const digits = Number(s.replace(/[.,]/, ""));
     const decimal = Number(s.replace(",", "."));
     return `"${s}" is unclear: it could mean ${digits} or ${decimal}. Type ${digits} without a separator, and use a dot only for cents.`;
   }
