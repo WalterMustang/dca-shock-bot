@@ -82,6 +82,60 @@ function presetForm(key) {
   return form;
 }
 
+const PLAN_PREFIX = "#plan=1:";
+const MAX_PLAN_LENGTH = 1024;
+const SCHEDULE_FIELDS = ["pauseFrom", "pauseTo", "changeMonth", "changeAmount", "goal"];
+
+// Only active inputs travel. Empty schedule fields are explicit so a missing
+// field can never pick up a sample value from the receiving page.
+function planHash(form) {
+  if (!form || !["weekly", "monthly"].includes(form.cadence) ||
+      typeof form.currency !== "string" || !hasOwn(CURRENCIES, form.currency) ||
+      typeof form.crash !== "boolean" || typeof form.schedule !== "boolean") return null;
+
+  const { cadence, currency, crash, schedule } = form;
+  const plan = { cadence, currency, crash, schedule };
+  const fields = Object.keys(FIELDS).filter(key => crash || !FIELDS[key].crash);
+  if (schedule) fields.push(...SCHEDULE_FIELDS);
+  for (const key of fields) {
+    const value = form[key];
+    if (typeof value !== "string" || value.length > 64 || /[^0-9.,'’− -]/.test(value)) return null;
+    plan[key] = value;
+  }
+
+  const result = schedule ? scheduleDemoView(plan) : simulatorDemoView(plan);
+  if (!result.ok) return null;
+  // The interactive form allows clamping. A shared link must be exact.
+  const params = schedule ? result.flat.params : result.params;
+  for (const [key, spec] of Object.entries(FIELDS)) {
+    if (spec.crash && !crash) continue;
+    const parsed = parseSimNumber(plan[key], spec.signed);
+    const expected = key === "crashSize" ? -Math.abs(parsed.value) : parsed.value;
+    if (expected !== params[spec.param]) return null;
+  }
+  if (schedule && result.events.change &&
+      parseSimNumber(plan.changeAmount, false).value !== result.events.change.amount) return null;
+
+  const hash = PLAN_PREFIX + encodeURIComponent(JSON.stringify(plan));
+  return hash.length <= MAX_PLAN_LENGTH ? hash : null;
+}
+
+function planLink(form, page) {
+  const hash = planHash(form);
+  return hash && pageBase(page) + hash;
+}
+
+function planFromHash(hash) {
+  if (typeof hash !== "string" || hash.length > MAX_PLAN_LENGTH || !hash.startsWith(PLAN_PREFIX)) return null;
+  try {
+    const plan = JSON.parse(decodeURIComponent(hash.slice(PLAN_PREFIX.length)));
+    // Require the exact v1 encoding, rejecting duplicate, unknown and inactive keys.
+    return planHash(plan) === hash ? plan : null;
+  } catch {
+    return null;
+  }
+}
+
 const PRESET_HASH = "#preset=";
 
 /** The preset ID in a "#preset=bull" address, or null when it is missing or not a built-in preset. */
@@ -820,6 +874,8 @@ module.exports = {
   presetForm,
   presetFromHash,
   presetLink,
+  planLink,
+  planFromHash,
   parseSimNumber,
   fieldError,
   simulatorDemoView,

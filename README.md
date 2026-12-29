@@ -99,6 +99,8 @@ Amounts take plain digits with a dot for cents (`1000.50`). The demo also reads 
 
 Amounts have two decimals, a dot and no thousands separators. The `usd` suffix follows the currency label (`eur`, `chf`); nothing is converted. Fields are separated by commas, so a spreadsheet set to a decimal comma may need its import dialog.
 
+**Share this plan** (Simulator) restores your cadence, amount, currency label, years, return, fee, inflation, crash and active schedule, including any savings goal. **Anyone with the link can read your private financial inputs.** The browser leaves the fragment (`#plan=1:…`) out of the initial HTTP request, but the full link can remain in browser history and the clipboard. Opt in, then choose **Copy plan link**. Fix any limited or invalid values before copying. A damaged or unsupported link shows an error and leaves the current plan intact. Image privacy settings are separate.
+
 **Copy preset link** (Simulator) copies a link that opens the Base, Bull or Pain preset: [`#preset=base`](https://waltermustang.github.io/dca-shock-bot/#preset=base), [`#preset=bull`](https://waltermustang.github.io/dca-shock-bot/#preset=bull) or [`#preset=pain`](https://waltermustang.github.io/dca-shock-bot/#preset=pain). It holds only the preset's name, never your inputs: after you change a value it still opens the original preset, and the page says so. An unknown name opens the usual default.
 
 #### Change the contribution schedule
@@ -174,7 +176,7 @@ In **Compare**, switch to **Contribution plans** to see what a different regular
 | Projected growth | $14,043 | $21,064 | +$7,021 |
 | Projected ending value | $66,043 | $99,064 | +$33,021 |
 
-**Copy my Simulator plan** fills both plans from the Simulator, so you only need to change plan B. Both plans run the Simulator's own calculation, and a year-by-year table shows the two ending values. Projected growth is the ending value minus the money put in; the simulator has no starting balance. Amounts are in whole units, and growth and differences are worked out from those, so the figures on screen add up (a difference can be one unit away from the same sum on unrounded values). The returns and the crash are assumptions, not expected returns or advice. Nothing from this comparison goes into a link or a file.
+**Copy my Simulator plan** fills both plans from the flat Simulator plan (without its schedule or goal), so you only need to change plan B. Both plans run the Simulator's own calculation, and a year-by-year table shows the two ending values. Projected growth is the ending value minus the money put in; the simulator has no starting balance. Amounts are in whole units, and growth and differences are worked out from those, so the figures on screen add up (a difference can be one unit away from the same sum on unrounded values). The returns and the crash are assumptions, not expected returns or advice. Nothing from this comparison goes into a link or a file.
 
 #### Customize Coach presets in a fork
 

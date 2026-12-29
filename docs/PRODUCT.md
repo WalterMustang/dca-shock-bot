@@ -5,7 +5,7 @@ DCA Shock Bot shows what a market crash does to a plan of regular contributions 
 ## Two surfaces, one calculation
 
 - **Telegram bot** (`index.js`): `/dca` with an optional `shock`, ETF presets, `/compare`, `/mix`, `/goal` and `/coach`. State is in memory, per user, and stale sessions are cleared. No database.
-- **Browser demo** (`demo/`): Simulator, Coach, Replay and Compare at <https://waltermustang.github.io/dca-shock-bot/>. No account and no server. What a visitor types stays in the browser unless they share a file or a Compare link.
+- **Browser demo** (`demo/`): Simulator, Coach, Replay and Compare at <https://waltermustang.github.io/dca-shock-bot/>. No account and no server. What a visitor types stays in the browser unless they share a file, a Simulator plan link or a Compare link.
 
 Simulator and Coach run the bot's own code from `src/`, so the same inputs give the same numbers in both.
 

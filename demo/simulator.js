@@ -56,7 +56,7 @@
     button.appendChild(name);
     button.appendChild(rate);
     button.appendChild(crash);
-    button.addEventListener("click", function () { applyPreset(key); dropPresetHash(key); });
+    button.addEventListener("click", function () { applyPreset(key); dropPlanHash(key); });
     presetBox.appendChild(button);
   });
 
@@ -76,25 +76,38 @@
     clearLinkResult();
   }
 
+  var consent = el("sim-plan-consent");
+  var copyPlan = el("sim-plan-copy");
+
   function clearLinkResult() {
+    consent.checked = false;
+    copyPlan.disabled = true;
+    el("sim-plan-link").hidden = true;
+    el("sim-plan-link").value = "";
+    setText("sim-plan-note", "");
+    setText("sim-plan-error", "");
     copyTurn++;
     setText("sim-preset-note", "");
     el("sim-preset-link").hidden = true;
   }
 
-  // Keep "#preset=…" in the address only while that preset is on screen, unedited.
-  function dropPresetHash(key) {
-    if (!/^#preset=/.test(location.hash) || (key && Sim.presetFromHash(location.hash) === key)) return;
-    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* file:// in some browsers */ }
+  // Drop stale preset and plan links on edits.
+  function dropPlanHash(key) {
+    if (!/^#(?:preset=|plan(?:=|$))/.test(location.hash) || (key && Sim.presetFromHash(location.hash) === key)) return;
+    try { history.replaceState(null, "", location.pathname + location.search); } catch { /* file:// in some browsers */ }
   }
 
   function planEdited() {
+    dropPlanHash(null);
+    renderCustomPlan();
+  }
+
+  function renderCustomPlan() {
     markPreset(null);
-    var text = "You changed this plan. The link opens the original " + PRESET_INFO[sharedPreset] + " preset, without your changes.";
+    var text = "The link opens the original " + PRESET_INFO[sharedPreset] + " preset, without your changes.";
     // Only once: setting it on every keystroke would make screen readers repeat it.
     if (el("sim-preset-modified").textContent !== text) setText("sim-preset-modified", text);
     clearLinkResult();
-    dropPresetHash(null);
     render();
   }
 
@@ -107,6 +120,13 @@
   function readForm() {
     var values = { cadence: cadence(), crash: crashToggle.checked, currency: currency.value };
     FIELDS.forEach(function (field) { values[field] = input(field).value; });
+    return values;
+  }
+
+  function readPlan() {
+    var values = readForm();
+    values.schedule = scheduleToggle.checked;
+    SCHEDULE_FIELDS.forEach(function (field) { values[field] = input(field).value; });
     return values;
   }
 
@@ -252,9 +272,7 @@
     var on = scheduleToggle.checked;
     el("sim-schedule-fields").hidden = !on;
     setText("sim-changeAmount-unit", cadence() === "monthly" ? "per month" : "per week");
-    var values = readForm();
-    SCHEDULE_FIELDS.forEach(function (field) { values[field] = input(field).value; });
-    var result = on && flatOk ? Sim.scheduleDemoView(values) : null;
+    var result = on && flatOk ? Sim.scheduleDemoView(readPlan()) : null;
 
     SCHEDULE_FIELDS.forEach(function (field) {
       var error = result && !result.ok ? (result.errors[field] || "") : "";
@@ -426,40 +444,76 @@
     var key = sharedPreset;
     var link = Sim.presetLink(key, window.location);
     clearLinkResult();
+    copyLink("sim-preset", link, "Link to the " + PRESET_INFO[key] + " preset copied.");
+  });
+
+  consent.addEventListener("change", function () {
+    if (!consent.checked) clearLinkResult();
+    else copyPlan.disabled = false;
+  });
+
+  copyPlan.addEventListener("click", function () {
+    if (!consent.checked) return;
+    var link = Sim.planLink(readPlan(), window.location);
+    clearLinkResult();
+    if (!link) {
+      setText("sim-plan-note", "Cannot share this plan. Fix any errors or limited values and check the schedule months. Shorten unusually long entries.");
+      return;
+    }
+    copyLink("sim-plan", link, "Private plan link copied.");
+  });
+
+  function copyLink(prefix, link, message) {
     var turn = copyTurn;
     function copied() {
-      if (turn === copyTurn) setText("sim-preset-note", "Link to the " + PRESET_INFO[key] + " preset copied.");
+      if (turn === copyTurn) setText(prefix + "-note", message);
     }
     function failed() {
       if (turn !== copyTurn) return;
-      var box = el("sim-preset-link");
+      var box = el(prefix + "-link");
       box.value = link;
       box.hidden = false;
       box.focus();
       box.select();
-      setText("sim-preset-note", "Your browser blocked copying. Copy the link from the box.");
+      setText(prefix + "-note", "Your browser blocked copying. Copy the link from the box.");
     }
     // navigator.clipboard is missing on pages not served over https or from localhost.
     try {
       navigator.clipboard.writeText(link).then(copied, failed);
-    } catch (e) {
+    } catch {
       failed();
     }
-  });
+  }
 
   form.addEventListener("input", planEdited);
   form.addEventListener("change", planEdited);
   form.addEventListener("submit", function (event) { event.preventDefault(); render(); });
 
-  // A preset link opened, or reached with Back or Forward, while the page is already loaded.
-  window.addEventListener("hashchange", function () {
+  function loadLink() {
     var key = Sim.presetFromHash(location.hash);
-    if (key) applyPreset(key);
-  });
+    if (key) return applyPreset(key);
+    if (!/^#plan(?:=|$)/.test(location.hash)) return;
 
-  // Start from the bot's Base preset (/base), then the preset in the link, if any. Base goes first
-  // so the crash fields are filled in even when the linked preset has no crash.
+    var plan = Sim.planFromHash(location.hash);
+    if (!plan) {
+      clearLinkResult();
+      setText("sim-plan-error", "Invalid or unsupported plan link. No changes applied. Ask for a fresh copy of the full link.");
+      return;
+    }
+    FIELDS.concat(SCHEDULE_FIELDS).forEach(function (field) {
+      if (plan[field] !== undefined) input(field).value = plan[field];
+    });
+    form.querySelector('input[name="cadence"][value="' + plan.cadence + '"]').checked = true;
+    currency.value = plan.currency;
+    crashToggle.checked = plan.crash;
+    scheduleToggle.checked = plan.schedule;
+    // A preview may already be open when navigating within the same tab.
+    el("sim-share-amounts").checked = false;
+    el("sim-sched-share-amounts").checked = false;
+    renderCustomPlan();
+  }
+
+  window.addEventListener("hashchange", loadLink);
   applyPreset("base");
-  var linkedPreset = Sim.presetFromHash(location.hash);
-  if (linkedPreset) applyPreset(linkedPreset);
+  loadLink();
 })();
