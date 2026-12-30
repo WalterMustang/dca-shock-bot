@@ -475,6 +475,7 @@ code { font-size: 0.95em; }
 .starts-stats a { display: flex; align-items: center; min-height: 44px; color: var(--accent); }
 .starts-pick { margin: 0.4rem 0 0.6rem; }
 .starts-open { margin: 0.6rem 0 0; }
+.starts-open .button { padding: 0.4rem 1rem; line-height: 1.3; text-align: center; }
 /* Equal columns, so bars of the same length mean the same number of windows for every asset. */
 .starts-bands { table-layout: fixed; }
 .starts-bands thead td { width: 32%; }

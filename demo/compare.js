@@ -654,7 +654,7 @@
     setText("starts-chart-caption", c.caption);
     var box = el("starts-chart");
     box.replaceChildren();
-    var W = 360, H = 240, L = 44, R = 56, T = 10, B = 26;
+    var W = 360, H = 240, L = 44, R = 72, T = 10, B = 26;
     var scale = c.log ? Math.log2 : function (value) { return value; };
     var x = function (i) { return c.count === 1 ? (L + W - R) / 2 : L + (i / (c.count - 1)) * (W - L - R); };
     var y = function (value) { return T + (1 - (scale(value) - scale(c.min)) / (scale(c.max) - scale(c.min))) * (H - T - B); };
@@ -679,7 +679,10 @@
     });
     var ends = Compare.spreadLabels(c.series.map(function (s) { return y(s.values[s.values.length - 1]); }), 13, T + 4, H - B - 2);
     c.series.forEach(function (s, i) {
-      svg("text", { x: x(c.count - 1) + 5, y: ends[i] + 4, class: "axis end-label" }, root, s.label);
+      // A piece of the asset's own line before its name: names are spread apart, so the selection
+      // dot beside one can belong to another.
+      svg("line", { x1: x(c.count - 1) + 7, x2: x(c.count - 1) + 19, y1: ends[i], y2: ends[i], class: "series cmp-line line-" + s.id }, root);
+      svg("text", { x: x(c.count - 1) + 22, y: ends[i] + 4, class: "axis end-label" }, root, s.label);
     });
     var hair = svg("line", { x1: 0, x2: 0, y1: T, y2: H - B, class: "crosshair" }, root);
     var dots = c.series.map(function (s) { return svg("circle", { r: 3.5, class: "dot dot-" + s.id }, root); });
