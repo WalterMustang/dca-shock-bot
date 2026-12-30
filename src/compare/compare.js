@@ -139,6 +139,12 @@ function dcaOver(prices, buys, amount) {
   };
 }
 
+/** One asset's DCA over `buys.length` months from `from`, a window it must have prices for. */
+function dcaFrom(ds, from, buys, amount) {
+  const start = monthIndex(from) - monthIndex(ds.prices[0][0]);
+  return dcaOver(ds.prices.slice(start, start + buys.length), buys, amount);
+}
+
 /**
  * Compare the same DCA plan across assets.
  *
@@ -167,10 +173,8 @@ function compareAssets(datasets, plan) {
   const months = Array.from({ length: count }, (_, i) => addMonths(alignment.from, i));
   const buysIn = plan.buysIn || (cadence === "weekly" ? mondaysIn : () => 1);
   const buys = months.map(buysIn);
-  const assets = datasets.filter((ds) => alignment.included.includes(ds.id)).map((ds) => {
-    const start = monthIndex(alignment.from) - monthIndex(ds.prices[0][0]);
-    return { id: ds.id, ...dcaOver(ds.prices.slice(start, start + count), buys, amount) };
-  });
+  const assets = datasets.filter((ds) => alignment.included.includes(ds.id))
+    .map((ds) => ({ id: ds.id, ...dcaFrom(ds, alignment.from, buys, amount) }));
   return {
     ok: true,
     from: alignment.from,
@@ -181,6 +185,107 @@ function compareAssets(datasets, plan) {
     alignment,
     assets,
     ranking: assets.map((a, i) => [a, i]).sort((a, b) => b[0].finalValue - a[0].finalValue || a[1] - b[1]).map(([a]) => a.id)
+  };
+}
+
+// ── Start dates ──────────────────────────────────────────────────────────────
+// The same plan started in every month that leaves a full holding period.
+
+// A one-month plan ends at the price it bought at, so it says nothing about the start date.
+const SWEEP_MIN_MONTHS = 2;
+// Ending value ÷ money put in. A band takes its lower edge, so exactly 1× is in "1× to 1.25×".
+const SWEEP_BANDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 5, 10];
+// Results this close count as equal: rounding alone never breaks a tie or misses a band's edge.
+const SAME = 1e-9;
+
+/** The middle value. For an even count, halfway between the two middle ones. */
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * The same monthly plan in every window of `months` months, for one asset or several. Every window
+ * has `months` buys of `amount`, one a month, so each puts in the same money. (Weekly buys would not:
+ * a month has 4 or 5 Mondays.) A window counts only when every asset has a price for each of its
+ * months, so all assets are measured on the same windows; the others come back in `omitted`, naming
+ * the assets without prices. No price is filled in, and no window starts before the first price or
+ * ends after the last one.
+ *
+ * @param {Array<{id:string, prices:Array<[string, number]>}>} datasets At least one
+ * @param {{amount:number, months:number}} plan
+ * @returns {{ok:false, error:string, shared?:string[]}|{ok:true, months:number, contributed:number,
+ *   shared:{from:string, to:string, months:number}, separate:number,
+ *   windows:Array<{from:string, to:string, assets:Array<{id:string, finalValue:number, multiple:number}>}>,
+ *   omitted:Array<{from:string, to:string, missing:string[]}>,
+ *   stats:Array<{id:string, best:object, median:object, worst:object, below:number, bands:number[]}>}}
+ *   `windows` run from the oldest to the newest. `separate` is how many of them could sit side by
+ *   side without sharing a month. `best` and `worst` list every window that ties for them; `median`
+ *   is a statistic of the results, not a window.
+ */
+function sweepStarts(datasets, plan) {
+  const { amount, months } = plan || {};
+  if (!Array.isArray(datasets) || datasets.length === 0) return { ok: false, error: "Pick at least one asset." };
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) return { ok: false, error: "The amount must be a positive number." };
+  if (!Number.isInteger(months) || months < SWEEP_MIN_MONTHS) return { ok: false, error: `The holding period must be ${SWEEP_MIN_MONTHS} months or more, in whole months.` };
+  for (const ds of datasets) {
+    const checked = checkMonthlySeries(ds && ds.prices);
+    if (!checked.ok) return { ok: false, error: `${ds && ds.id}: ${checked.error}` };
+  }
+  const shared = sharedMonths(datasets);
+  if (months > shared.length) return { ok: false, error: `No window of ${months} months has prices for every asset: they share ${shared.length}.`, shared };
+
+  const covers = (ds, from, to) => from >= ds.prices[0][0] && to <= ds.prices[ds.prices.length - 1][0];
+  const first = datasets.map((ds) => ds.prices[0][0]).sort()[0];
+  const last = datasets.map((ds) => ds.prices[ds.prices.length - 1][0]).sort().pop();
+  const buys = Array(months).fill(1);
+  const windows = [];
+  const omitted = [];
+  let contributed = 0;
+  for (let from = first; monthIndex(from) + months - 1 <= monthIndex(last); from = addMonths(from, 1)) {
+    const to = addMonths(from, months - 1);
+    const missing = datasets.filter((ds) => !covers(ds, from, to)).map((ds) => ds.id);
+    if (missing.length > 0) {
+      omitted.push({ from, to, missing });
+      continue;
+    }
+    const assets = datasets.map((ds) => {
+      const result = dcaFrom(ds, from, buys, amount);
+      contributed = result.contributed;
+      return { id: ds.id, finalValue: result.finalValue, multiple: result.multiple };
+    });
+    windows.push({ from, to, assets });
+  }
+
+  const stats = datasets.map((ds, k) => {
+    const values = windows.map((w) => w.assets[k].finalValue);
+    const result = (finalValue) => ({ finalValue, multiple: finalValue / contributed });
+    const tied = (value) => ({
+      ...result(value),
+      windows: windows.filter((w) => Math.abs(w.assets[k].finalValue - value) <= value * SAME).map(({ from, to }) => ({ from, to }))
+    });
+    const bands = Array(SWEEP_BANDS.length + 1).fill(0);
+    for (const value of values) bands[SWEEP_BANDS.filter((edge) => value / contributed >= edge * (1 - SAME)).length]++;
+    return {
+      id: ds.id,
+      best: tied(Math.max(...values)),
+      median: result(median(values)),
+      worst: tied(Math.min(...values)),
+      below: values.filter((value) => value < contributed * (1 - SAME)).length,
+      bands
+    };
+  });
+
+  return {
+    ok: true,
+    months,
+    contributed,
+    shared: { from: shared[0], to: shared[shared.length - 1], months: shared.length },
+    separate: Math.floor(shared.length / months),
+    windows,
+    omitted,
+    stats
   };
 }
 
@@ -243,4 +348,4 @@ function compareShock(assets, plan, shock) {
   });
 }
 
-module.exports = { WINDOWS, CRASH_REGIMES, scaledDropPct, compareShock, MIN_ASSETS, addMonths, monthIndex, checkMonthlySeries, mondaysIn, alignWindow, sharedMonths, compareAssets };
+module.exports = { WINDOWS, CRASH_REGIMES, scaledDropPct, compareShock, MIN_ASSETS, SWEEP_MIN_MONTHS, SWEEP_BANDS, addMonths, monthIndex, checkMonthlySeries, mondaysIn, alignWindow, sharedMonths, compareAssets, sweepStarts };

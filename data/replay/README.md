@@ -42,6 +42,8 @@ The output is byte-for-byte the committed file.
 
 One price per calendar month: the average of that month's daily prices, in USD, price only.
 
+The tab's **Start dates** mode reads the same files, unchanged: it runs a monthly plan in every window of a fixed length and uses a window only when every chosen asset has all its months. Nothing is filled in or extrapolated, and the licenses and attribution below apply to what it shows.
+
 | File | Months | Source | License |
 | --- | --- | --- | --- |
 | `monthly/btc.json` | 2020-01 to 2025-12 | [Coin Metrics Community Data](https://github.com/coinmetrics/data), `csv/btc.csv` `PriceUSD`, commit `f1a36afb962731c387bb03982758ab0103063da5` | CC BY-NC 4.0 |

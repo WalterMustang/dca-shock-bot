@@ -57,6 +57,8 @@ Open <https://waltermustang.github.io/dca-shock-bot/#compare> in a new tab.
 - [ ] Set To to **May 2020**: an error under the picker says the range ends before it starts. Then tap **2020 COVID shock** again.
 - [ ] Tap **Download card (PNG)**. You get `dca-compare-covid-btc-eth-sol-sp500.png`, and the ranking and credits are readable.
 - [ ] Tap **Contribution plans** at the top of the tab. Plan B ($150 a week) ends `+$33,021` above plan A ($100): `+$26,000` added contributions and `+$7,021` projected growth, without sideways scrolling.
+- [ ] Tap **Start dates**. It says `57 windows of 12 months`, BTC's best is `$4,414` and its worst `$675`, without sideways scrolling.
+- [ ] Tap BTC's worst window (**Aug 2021 – Jul 2022**). Compare opens on those dates and BTC ends with `$675`. Tap **Back to the start-date challenge**: you are where you left it.
 
 ## Report
 

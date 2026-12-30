@@ -460,6 +460,33 @@ code { font-size: 0.95em; }
 .schedule-timing { padding-left: 1.1rem; }
 .schedule-timing li { margin-bottom: 0.3rem; }
 
+/* Compare tab: the Start dates mode */
+.cmp-modes { grid-template-columns: repeat(3, auto); }
+.cmp-modes span { padding: 0 0.4rem; text-align: center; line-height: 1.2; }
+.durations { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.4rem; }
+.durations .preset { min-height: 44px; padding: 0.4rem 0.1rem; font-size: 0.9rem; white-space: nowrap; }
+.starts-back { margin-top: 0.9rem; }
+#starts-count { font-weight: 700; }
+.starts-card p { margin: 0 0 0.3rem; }
+.starts-stats { margin: 0.4rem 0 0.6rem; }
+.starts-stats > div { display: grid; grid-template-columns: 4.5rem 1fr; gap: 0 0.5rem; padding: 0.4rem 0; border-top: 1px solid var(--border); }
+.starts-stats dt { color: var(--muted); }
+.starts-stats dd { margin: 0; min-width: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.starts-stats a { display: flex; align-items: center; min-height: 44px; color: var(--accent); }
+.starts-pick { margin: 0.4rem 0 0.6rem; }
+.starts-open { margin: 0.6rem 0 0; }
+.starts-open .button { padding: 0.4rem 1rem; line-height: 1.3; text-align: center; }
+/* Equal columns, so bars of the same length mean the same number of windows for every asset. */
+.starts-bands { table-layout: fixed; }
+.starts-bands thead td { width: 32%; }
+/* At 320px "S&P 500" is wider than its column: wrap it instead of cutting it off. */
+.starts-bands thead th { white-space: normal; }
+.starts-bands tbody th { white-space: nowrap; }
+.band-bar { display: block; width: 100%; height: 6px; margin-top: 0.2rem; }
+.band-track { fill: var(--border); }
+.starts-notes { padding-left: 1.1rem; margin: 0; }
+.starts-notes li { margin-bottom: 0.35rem; }
+
 @media (max-width: 460px) {
   .schedule-table { font-size: 0.8rem; }
   .cmp-table-card { padding-inline: 0.7rem; }
@@ -473,6 +500,7 @@ code { font-size: 0.95em; }
 }
 @media (max-width: 350px) {
   .cmp-modes span { font-size: 0.85rem; }
+  .cmp-readout ul { grid-template-columns: 1fr; }
   .plan-table { font-size: 0.82rem; }
   .schedule-table { font-size: 0.7rem; }
   .schedule-table th, .schedule-table td { padding-inline: 0.1rem; }

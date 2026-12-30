@@ -1,9 +1,10 @@
 // Compare tab of the browser demo, and scripts/compare-assets.js: form values in, everything
-// shown out (chart, table, card, CSV, link). The numbers come from ./compare.js.
+// shown out (chart, table, card, CSV, link, and the Start dates mode). The numbers come from
+// ./compare.js.
 // No Node or Telegram APIs: scripts/build-demo.js bundles it for the browser.
 
 const { CURRENCIES, DEMO_URL, LIMITS } = require("../config");
-const { WINDOWS, CRASH_REGIMES, MIN_ASSETS, monthIndex, alignWindow, sharedMonths, compareAssets, compareShock, scaledDropPct } = require("./compare");
+const { WINDOWS, CRASH_REGIMES, MIN_ASSETS, SWEEP_MIN_MONTHS, SWEEP_BANDS, monthIndex, alignWindow, sharedMonths, compareAssets, compareShock, scaledDropPct, sweepStarts } = require("./compare");
 const { renderCompareCardSvg, spreadLabels } = require("./card");
 const { niceStep } = require("../ui/svg");
 const { parseSimNumber, fieldError, pageBase } = require("../sim/demo");
@@ -101,6 +102,16 @@ function rangeErrors(from, to, datasets) {
   return {};
 }
 
+/** A form field as a number within `spec`; a problem goes into `errors[field]`. */
+function readNumber(src, errors, field, spec) {
+  const parsed = parseSimNumber(src[field], spec.signed);
+  if (!parsed.ok) errors[field] = fieldError(parsed.reason, src[field]);
+  else if (parsed.value < spec.min || parsed.value > spec.max || (spec.whole && !Number.isInteger(parsed.value))) {
+    errors[field] = `Use ${spec.what} from ${spec.min} to ${spec.max}.`.replace("-", "−");
+  }
+  return parsed.value;
+}
+
 /** The form as numbers, or an error per field. */
 function readForm(form, data) {
   const errors = {};
@@ -110,14 +121,7 @@ function readForm(form, data) {
   const picked = Array.isArray(src.assets) ? src.assets : [];
   const assets = ASSET_IDS.filter((id) => picked.includes(id) && hasOwn(data, id));
   if (assets.length < MIN_ASSETS) errors.assets = "Pick at least two assets to compare.";
-  const number = (field, spec) => {
-    const parsed = parseSimNumber(src[field], spec.signed);
-    if (!parsed.ok) errors[field] = fieldError(parsed.reason, src[field]);
-    else if (parsed.value < spec.min || parsed.value > spec.max || (spec.whole && !Number.isInteger(parsed.value))) {
-      errors[field] = `Use ${spec.what} from ${spec.min} to ${spec.max}.`.replace("-", "−");
-    }
-    return parsed.value;
-  };
+  const number = (field, spec) => readNumber(src, errors, field, spec);
   const values = { window: src.window, custom, assets, cadence: src.cadence === "monthly" ? "monthly" : "weekly" };
   values.amount = number("amount", { ...AMOUNT, what: "an amount" });
   if (custom) {
@@ -225,6 +229,30 @@ function shockNotices(assets, { years, crashYear }) {
   }];
 }
 
+/** X-axis ticks for a run of months, oldest first. `custom`: the shock's placeholder calendar. */
+function monthTicks(months, custom) {
+  const count = months.length;
+  // Every month up to 5, January and July for short windows, Januaries for long ones; always the first month.
+  const xTicks = [];
+  months.forEach((m, i) => {
+    const month = Number(m.slice(5, 7));
+    const year = Number(m.slice(0, 4));
+    if (custom) {
+      if (month === 1 && (count <= 72 || year % 2 === 1)) xTicks.push({ index: i, label: `Yr ${year}` });
+    } else if (i === 0 || (count > 30 ? month === 1 : count > 14 ? month % 6 === 1 : count > 5 ? month % 3 === 1 : true)) {
+      xTicks.push({ index: i, label: count > 30 && month === 1 ? String(year) : `${MONTHS[month - 1]} ${String(year).slice(2)}` });
+    }
+  });
+  // Drop a tick that would sit on top of the first one.
+  return xTicks.filter((t, k) => k === 0 || (t.index - xTicks[0].index) / count > 0.17);
+}
+
+/**
+ * Month labels on the page: its charts are narrower than the card and keep room for end labels.
+ * After a wide first label like "May 20", the next needs more room than after "2021" or "Yr 1".
+ */
+const pageTicks = (ticks, count) => (ticks[0].label.length <= 4 ? ticks : ticks.filter((t) => t.index === 0 || t.index / (count - 1) > 0.24));
+
 function chartModel(result, label, custom) {
   const values = result.assets.flatMap((a) => a.points.map((p) => p.roiPct));
   const lo = Math.min(0, ...values);
@@ -241,22 +269,10 @@ function chartModel(result, label, custom) {
     yTicks.push({ value, label: value === 0 ? "0%" : `${value < 0 ? "−" : "+"}${tickText(Math.abs(value))}%` });
   }
   const count = result.months.length;
-  // Every month up to 5, January and July for short windows, Januaries for long ones; always the first month.
-  const xTicks = [];
-  result.months.forEach((m, i) => {
-    const month = Number(m.slice(5, 7));
-    const year = Number(m.slice(0, 4));
-    if (custom) {
-      if (month === 1 && (count <= 72 || year % 2 === 1)) xTicks.push({ index: i, label: `Yr ${year}` });
-    } else if (i === 0 || (count > 30 ? month === 1 : count > 14 ? month % 6 === 1 : count > 5 ? month % 3 === 1 : true)) {
-      xTicks.push({ index: i, label: count > 30 && month === 1 ? String(year) : `${MONTHS[month - 1]} ${String(year).slice(2)}` });
-    }
-  });
-  // Drop a tick that would sit on top of the first one.
-  const ticks = xTicks.filter((t, k) => k === 0 || (t.index - xTicks[0].index) / count > 0.17);
+  const ticks = monthTicks(result.months, custom);
   return {
     caption: "Gain or loss on the money put in so far",
-    count, min, max, yTicks, xTicks: ticks,
+    count, min, max, yTicks, xTicks: pageTicks(ticks, count),
     months: result.months.map((m) => (custom ? `Year ${Number(m.slice(0, 4))}, month ${Number(m.slice(5, 7))}` : formatMonth(m))),
     series: result.assets.map((a) => ({ id: a.id, label: label(a.id), values: a.points.map((p) => p.roiPct), money: a.points.map((p) => money(p.value)) }))
   };
@@ -367,7 +383,7 @@ function compareDemoView(data, form) {
     plan: view.plan,
     label: view.kind,
     badge: found.map((n) => n.badge).join(" · "),
-    chart: view.chart,
+    chart: { ...view.chart, xTicks: monthTicks(result.months, custom) },
     ranked: rows.map((r) => ({ id: r.id, label: r.label, multiple: r.multiple, roi: cardPct(byId[r.id].roiPct), detail: `Max drop ${r.maxDrawdown} · underwater ${r.underwater.replace(" months", "")} mo`,
       benchmark: `vs lump sum ${r.lumpSumShort}: ${r.vsLumpSumShort} (${cardPct(byId[r.id].lumpSum.aheadPct)})` })),
     footer: custom
@@ -417,10 +433,224 @@ function compareCsv(values, result, data) {
   return [header.join(","), ...lines].join("\r\n") + "\r\n";
 }
 
+// ── Start dates ──────────────────────────────────────────────────────────────
+// Compare's third mode: the same monthly plan started in every month the prices allow (sweepStarts).
+
+const STARTS_DEFAULT_FORM = { assets: ASSET_IDS, amount: "100", months: "12" };
+/** Holding periods offered as buttons. Any other whole number the prices cover can be typed. */
+const STARTS_DURATIONS = [12, 24, 36, 48, 60];
+
+const span = (from, to) => `${formatMonth(from)} – ${formatMonth(to)}`;
+const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** The longest holding period these assets allow, or an error naming what limits it. */
+function monthsError(typed, assets, data) {
+  const datasets = assets.map((id) => data[id]);
+  const shared = sharedMonths(datasets);
+  const parsed = parseSimNumber(typed);
+  if (!parsed.ok) return { value: null, error: fieldError(parsed.reason, typed) };
+  const value = parsed.value;
+  if (Number.isInteger(value) && value >= SWEEP_MIN_MONTHS && value <= shared.length) return { value, error: "" };
+  const names = listOf(datasets.map((ds) => ds.label));
+  let error = `Use whole months from ${SWEEP_MIN_MONTHS} to ${shared.length}: the prices for ${names} cover ${shared.length} months (${span(shared[0], shared[shared.length - 1])}).`;
+  // One asset with a shorter history can be all that stands in the way.
+  if (Number.isInteger(value) && value > shared.length && assets.length > 1) {
+    const out = assets.find((id) => sharedMonths(assets.filter((other) => other !== id).map((other) => data[other])).length >= value);
+    if (out) error += ` To hold ${value} months, leave out ${data[out].label}.`;
+  }
+  return { value, error };
+}
+
+/**
+ * The link to one window in Compare's asset comparison ("#compare=range&…"). Compare needs two
+ * assets, so for one asset the first other with prices for the whole window goes next to it: the
+ * window, the buys and the chosen asset's figures are the same either way.
+ */
+function startHref(data, values, window) {
+  const { from, to } = window;
+  const covers = (id) => from >= data[id].prices[0][0] && to <= data[id].prices[data[id].prices.length - 1][0];
+  let { assets } = values;
+  let companion = null;
+  if (assets.length < MIN_ASSETS) {
+    companion = ASSET_IDS.find((id) => hasOwn(data, id) && !assets.includes(id) && covers(id));
+    if (!companion) return { href: null, companion: null };
+    assets = ASSET_IDS.filter((id) => id === companion || assets.includes(id));
+  }
+  const link = compareLink({ window: RANGE, assets, amount: values.amount, cadence: "monthly", from, to, custom: false }, { protocol: "file:" });
+  return { href: link.slice(link.indexOf("#")), companion: companion && data[companion].label };
+}
+
+/**
+ * The chart of every window's result by its start month. A linear scale, unless the results are so
+ * far apart (the largest over 8 times the smallest) that most of them would lie flat: then doubling
+ * steps. Both include 1×, the money put in.
+ */
+function startsChart(result, label) {
+  const all = result.windows.flatMap((w) => w.assets.map((a) => a.multiple));
+  let lo = Math.min(1, ...all);
+  let hi = Math.max(1, ...all);
+  const log = hi / lo > 8;
+  const tick = (value) => ({ value, label: `${Math.round(value * 1000) / 1000}×` });
+  const yTicks = [];
+  let min;
+  let max;
+  if (log) {
+    const low = Math.floor(Math.log2(lo));
+    const high = Math.ceil(Math.log2(hi));
+    const step = Math.max(1, Math.ceil((high - low) / 7));
+    // Counted from 1× (2 to the 0), so it is always one of the lines.
+    const first = Math.floor(low / step) * step;
+    const top = Math.ceil(high / step) * step;
+    for (let k = first; k <= top; k += step) yTicks.push(tick(Math.pow(2, k)));
+    min = yTicks[0].value;
+    max = yTicks[yTicks.length - 1].value;
+  } else {
+    // Results that barely differ still get a readable scale.
+    if (hi - lo < 0.2) { lo -= 0.1; hi += 0.1; }
+    const step = niceStep(hi - lo, 4);
+    const first = Math.floor(lo / step + 1e-9);
+    const top = Math.ceil(hi / step - 1e-9);
+    for (let k = first; k <= top; k++) yTicks.push(tick(k * step));
+    min = first * step;
+    max = top * step;
+  }
+  const starts = result.windows.map((w) => w.from);
+  return {
+    caption: `Ending value ÷ money put in, by start month${log ? " (doubling scale)" : ""}`,
+    count: starts.length, log, min, max, yTicks, xTicks: pageTicks(monthTicks(starts, false), starts.length),
+    series: result.stats.map((s, k) => ({ id: s.id, label: label(s.id), values: result.windows.map((w) => w.assets[k].multiple) }))
+  };
+}
+
+const bandLabel = (i) => {
+  if (i === 0) return `Under ${SWEEP_BANDS[0]}×`;
+  if (i === SWEEP_BANDS.length) return `${SWEEP_BANDS[i - 1]}× or more`;
+  return `${SWEEP_BANDS[i - 1]}× to ${SWEEP_BANDS[i]}×`;
+};
+
+/** How many windows ended in each band, from the lowest band any asset reached to the highest. */
+function bandRows(result) {
+  const used = result.stats.flatMap((s) => s.bands.map((n, i) => (n > 0 ? i : -1)).filter((i) => i >= 0));
+  const low = Math.min(...used);
+  return Array.from({ length: Math.max(...used) - low + 1 }, (_, k) => ({
+    label: bandLabel(low + k),
+    cells: result.stats.map((s) => ({ id: s.id, count: s.bands[low + k], share: s.bands[low + k] / result.windows.length }))
+  }));
+}
+
+/** The windows that could not be used, as runs with the same missing assets. */
+function omittedNotes(omitted, label) {
+  const runs = [];
+  for (const w of omitted) {
+    const key = w.missing.join();
+    const last = runs[runs.length - 1];
+    if (last && last.key === key && monthIndex(w.from) === monthIndex(last.to) + 1) Object.assign(last, { to: w.from, count: last.count + 1 });
+    else runs.push({ key, missing: w.missing, from: w.from, to: w.from, count: 1 });
+  }
+  return runs.map((r) => {
+    const names = listOf(r.missing.map(label));
+    const starting = r.count === 1 ? `starting ${formatMonth(r.from)}` : `starting ${formatMonth(r.from)} to ${formatMonth(r.to)}`;
+    return `${count(r.count, "window")} left out (${starting}): ${names} ${r.missing.length === 1 ? "has" : "have"} no price for every month of ${r.count === 1 ? "it" : "them"}, so no asset is shown there.`;
+  });
+}
+
+/**
+ * Everything Compare's "Start dates" mode shows for one form.
+ *
+ * @param {object} data Datasets by asset ID, from data/replay/monthly/
+ * @param {{assets:string[], amount:string, months:string}} form As typed
+ * @returns {{ok:false, errors:object}|{ok:true, values:object, result:object, view:object}}
+ */
+function startsDemoView(data, form) {
+  const src = form && typeof form === "object" ? form : {};
+  const errors = {};
+  const picked = Array.isArray(src.assets) ? src.assets : [];
+  const assets = ASSET_IDS.filter((id) => picked.includes(id) && hasOwn(data, id));
+  if (assets.length === 0) errors.assets = "Pick at least one asset.";
+  const amount = readNumber(src, errors, "amount", { ...AMOUNT, what: "an amount" });
+  const held = monthsError(src.months, assets.length > 0 ? assets : ASSET_IDS.filter((id) => hasOwn(data, id)), data);
+  if (held.error) errors.months = held.error;
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+
+  const values = { assets, amount, months: held.value };
+  const result = sweepStarts(assets.map((id) => data[id]), values);
+  if (!result.ok) return { ok: false, errors: { months: result.error } };
+
+  const label = (id) => data[id].label;
+  const { months, contributed, windows, shared } = result;
+  const total = windows.length;
+  const oldest = windows[0];
+  const newest = windows[total - 1];
+  const contribution = Number.isInteger(amount) ? money(amount) : cents(amount);
+  // Cents when there are any: every window puts in exactly this.
+  const invested = Math.abs(contributed - Math.round(contributed)) < 1e-6 ? money(contributed) : cents(contributed);
+  const linked = windows.map((w) => ({ ...startHref(data, values, w), from: w.from, to: w.to, label: span(w.from, w.to) }));
+  const linkFor = (window) => linked[monthIndex(window.from) - monthIndex(oldest.from)];
+  const figures = (r) => ({ multiple: multipleText(r.multiple), value: money(r.finalValue) });
+  const outcome = (r) => ({
+    ...figures(r),
+    ...linkFor(r.windows[0]),
+    more: r.windows.length === 1 ? "" : r.windows.length === total ? `Every window ended the same.`
+      : `The oldest of ${r.windows.length} windows with this result.`
+  });
+  const middle = total === 1 ? "The only window"
+    : total % 2 === 1 ? `The middle of the ${total} results: a statistic, so it has no dates`
+      : `Halfway between the two middle results of ${total}: not any one window`;
+  const spread = (s) => {
+    if (total === 1) return `The same ${invested} ended at ${money(s.best.finalValue)} in the only window.`;
+    if (s.best.windows.length === total) return `The same ${invested} ended at ${money(s.best.finalValue)} in every window.`;
+    const [low, high] = [money(s.worst.finalValue), money(s.best.finalValue)];
+    // A tiny plan can differ only in the cents, which whole dollars do not show.
+    if (low === high) return `The same ${invested} ended at about ${high} in every window.`;
+    return `The same ${invested} ended between ${low} and ${high}, depending on the start month.`;
+  };
+
+  const view = {
+    title: `${listOf(assets.map(label))} · ${months}-month plans`,
+    count: `${count(total, "window")} of ${months} months`,
+    invested,
+    plan: `${contribution} a month into each · ${months} buys · ${invested} put in per asset, the same in every window`,
+    coverage: total === 1
+      ? `Only one window fits, ${span(oldest.from, oldest.to)}, so there are no other start dates to compare it with.`
+      : `One start every month from ${formatMonth(oldest.from)} to ${formatMonth(newest.from)}. The oldest window is ${span(oldest.from, oldest.to)}, the newest ${span(newest.from, newest.to)}.`,
+    omitted: omittedNotes(result.omitted, label),
+    rows: result.stats.map((s) => ({
+      id: s.id,
+      label: label(s.id),
+      range: spread(s),
+      best: outcome(s.best),
+      median: { ...figures(s.median), note: middle },
+      worst: outcome(s.worst),
+      below: `${s.below} of ${count(total, "window")} ended below the money put in.`
+    })),
+    windows: linked.map((w, i) => ({
+      ...w,
+      values: windows[i].assets.map((a) => ({ id: a.id, label: label(a.id), multiple: multipleText(a.multiple), value: money(a.finalValue) }))
+    })),
+    chart: startsChart(result, label),
+    bandCaption: `${total === 1 ? "Where the only window ended, by range" : `How many of the ${total} windows ended in each range`} of ending value ÷ money put in. A range includes its lower figure: exactly 1× counts in 1× to 1.25×.`,
+    bands: bandRows(result),
+    notes: [
+      "Monthly average prices: each buy, and the value at the end, use that month's average. Nobody could count on trading at exactly these prices.",
+      "Monthly buys only. A weekly plan with one buy every Monday would put in more in some windows than in others, because a month has 4 or 5 Mondays.",
+      `Every window puts in ${invested} per asset: ${months} buys of ${contribution}. Price only: no dividends, fees, spreads, taxes or currency conversion. Leaving out dividends understates the S&P 500.`,
+      total === 1
+        ? "This history holds only one window of this length."
+        : `Neighboring windows share ${months - 1} of their ${months} months, so these are not ${total} separate tries: only ${result.separate} could fit side by side without sharing a month.`,
+      `BTC, ETH, SOL and the S&P 500 were picked with hindsight: assets that collapsed or vanished are not offered. Every price used here is from ${span(shared.from, shared.to)}, ${assets.length === 1 ? `the months of ${label(assets[0])} data` : "the months all chosen assets have"}, so earlier markets are not tested.`,
+      `No window starts after ${formatMonth(newest.from)}: it would run past ${formatMonth(shared.to)}, the last month with prices. Nothing is filled in or extended.`,
+      "These are counts of what happened in past windows. They say nothing about how a future one will go, and they are not advice."
+    ],
+    sources: assets.map((id) => sourceNote(data[id]))
+  };
+  view.credit = creditLine(view.sources);
+  return { ok: true, values, result, view };
+}
+
 const windowOptions = () => [
   ...Object.entries(WINDOWS).map(([id, w]) => ({ id, name: w.name, range: `${formatMonth(w.from)} – ${formatMonth(w.to)}`, months: monthIndex(w.to) - monthIndex(w.from) + 1 })),
   { id: RANGE, name: "Custom dates", range: "Pick the months", months: null },
   { id: CUSTOM, name: "Custom shock", range: "Illustrative", months: null }
 ];
 
-module.exports = { ASSET_IDS, DEFAULT_FORM, windowOptions, monthOptions, compareDemoView, compareLink, compareFromHash, formatMonth, spreadLabels };
+module.exports = { ASSET_IDS, DEFAULT_FORM, STARTS_DEFAULT_FORM, STARTS_DURATIONS, windowOptions, monthOptions, compareDemoView, compareLink, compareFromHash, startsDemoView, formatMonth, spreadLabels };

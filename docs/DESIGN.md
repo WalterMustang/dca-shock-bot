@@ -25,6 +25,7 @@ The browser demo is designed for a 390px phone first. Wider screens get the same
 - Simulator plan links (`#plan=1:…`) include private amounts, active schedule and goal. Warn before copying and require explicit consent for each copy.
 - The CSV, the Compare card and `#compare=` links do contain the typed amounts, and the page says so next to them.
 - Compare's contribution plans put nothing in a link or a file.
+- Compare's Start dates put nothing in a file, and nothing in the address until a window is opened, which is an ordinary comparison link with the amount.
 - Nothing is stored: no cookies, local storage or analytics.
 
 ## Paths

@@ -464,9 +464,11 @@
         <legend>What to compare</legend>
         <label><input type="radio" name="cmp-mode" value="assets" autocomplete="off" checked><span>Assets</span></label>
         <label><input type="radio" name="cmp-mode" value="plans" autocomplete="off"><span>Contribution plans</span></label>
+        <label><input type="radio" name="cmp-mode" value="starts" autocomplete="off"><span>Start dates</span></label>
       </fieldset>
 
       <div id="cmp-mode-assets">
+      <button type="button" class="button secondary starts-back" id="cmp-back-starts" hidden>← Back to the start-date challenge</button>
       <div class="intro">
         <h2 class="panel-title">⚖️ Compare assets</h2>
         <p>The same money, on the same dates, into 2 to 4 assets, next to a lump sum on day one. See what a real crash did to each plan, pick your own dates, or test your own shock.</p>
@@ -726,6 +728,88 @@
 
         <div class="notes">
           <p><strong>Illustrative, not an expected return, a prediction or financial advice.</strong> A constant assumed return, compounded every week or month, with at most one crash. No taxes; fees as you set them. Balances are nominal. The currency is a display label; nothing is converted. Nothing from this comparison is put in a link or a file.</p>
+        </div>
+      </div>
+
+      <div id="cmp-mode-starts" hidden>
+        <div class="intro">
+          <h2 class="panel-title">🗓️ Historical Start-Date Challenge</h2>
+          <p>How much does a DCA result depend on when you start? The same monthly buys, held for the same number of months, started in every month the price history allows.</p>
+        </div>
+
+        <form id="starts-form" class="card form" novalidate>
+          <fieldset class="field choices" aria-describedby="starts-assets-error">
+            <legend>Assets <span class="unit">pick 1 to 4</span></legend>
+            <div class="choice-grid asset-grid" id="starts-assets"></div>
+            <p class="error" id="starts-assets-error" aria-live="polite"></p>
+          </fieldset>
+          <div class="field-pair">
+            <div class="field">
+              <label for="starts-amount">Monthly buy <span class="unit">USD</span></label>
+              <input id="starts-amount" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="starts-amount-error">
+              <p class="error" id="starts-amount-error" aria-live="polite"></p>
+            </div>
+            <div class="field">
+              <label for="starts-months">Months held</label>
+              <input id="starts-months" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="starts-months-error">
+              <p class="error" id="starts-months-error" aria-live="polite"></p>
+            </div>
+          </div>
+          <div class="durations" role="group" aria-label="Common holding periods" id="starts-durations"></div>
+        </form>
+
+        <section class="results" aria-labelledby="starts-heading">
+          <h3 class="section-label" id="starts-heading">Historical results <span class="muted">· not a prediction</span></h3>
+          <div id="starts-output">
+            <article class="card">
+              <div aria-live="polite">
+                <p class="replay-title" id="starts-count"></p>
+                <p class="muted" id="starts-title"></p>
+                <p id="starts-plan"></p>
+                <p id="starts-coverage"></p>
+                <div id="starts-omitted"></div>
+              </div>
+            </article>
+
+            <div id="starts-rows"></div>
+
+            <figure class="card chart-card">
+              <figcaption class="result-label" id="starts-chart-caption"></figcaption>
+              <div class="chart cmp-chart" id="starts-chart" tabindex="0" role="group" aria-label="Chart. Use the left and right arrow keys to move through the start months."></div>
+              <div class="field starts-pick">
+                <label for="starts-window">Window</label>
+                <select id="starts-window" autocomplete="off"></select>
+              </div>
+              <div class="cmp-readout" id="starts-readout" aria-live="polite"></div>
+              <p class="starts-open"><a class="button secondary" id="starts-open"></a></p>
+              <p class="hint" id="starts-open-note"></p>
+            </figure>
+
+            <article class="card">
+              <table class="cmp-table starts-bands">
+                <caption id="starts-band-caption"></caption>
+                <thead id="starts-band-head"></thead>
+                <tbody id="starts-band-body"></tbody>
+              </table>
+            </article>
+
+            <article class="card">
+              <h3 class="share-title">Read before comparing</h3>
+              <ul class="hint starts-notes" id="starts-notes"></ul>
+            </article>
+
+            <details class="card exact">
+              <summary>Data sources and licenses</summary>
+              <dl class="facts" id="starts-sources"></dl>
+            </details>
+          </div>
+          <p class="card invalid" id="starts-invalid" hidden>Fix the highlighted value to see the results.</p>
+        </section>
+
+        <div class="notes">
+          <p><strong>Historical results, not predictions or financial advice.</strong> What past start dates led to says nothing about how a future one will go. Price only: no dividends, fees, spreads, taxes or currency conversion. Nothing you set here is put in a file, and only the link to a window you open carries it.</p>
+          <p id="starts-credit"></p>
+          <p>The price data is not MIT licensed; the crypto data is for non-commercial use, with attribution.</p>
         </div>
       </div>
     </section>

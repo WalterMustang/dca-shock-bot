@@ -50,7 +50,7 @@ No code needed: run the [five-minute phone smoke test](docs/phone-smoke-test.md)
 | Captions and inline buttons | [src/ui/formatting.js](src/ui/formatting.js) |
 | Telegram handlers and goal calculator | [index.js](index.js) |
 | Coach shared by the bot and the browser demo | [src/coach/core.js](src/coach/core.js) |
-| Asset comparison (Compare tab and `npm run compare`) | [src/compare/](src/compare/) |
+| Asset comparison (Compare tab and `npm run compare`) and start-date challenge | [src/compare/](src/compare/) |
 | Contribution plan comparison (Compare tab) | [src/sim/demo.js](src/sim/demo.js) |
 | Browser demo page | [demo/](demo/) |
 | Regression tests | [index.test.js](index.test.js) |
