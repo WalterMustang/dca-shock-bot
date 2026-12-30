@@ -247,6 +247,12 @@ function monthTicks(months, custom) {
   return xTicks.filter((t, k) => k === 0 || (t.index - xTicks[0].index) / count > 0.17);
 }
 
+/**
+ * Month labels on the page: its charts are narrower than the card and keep room for end labels.
+ * After a wide first label like "May 20", the next needs more room than after "2021" or "Yr 1".
+ */
+const pageTicks = (ticks, count) => (ticks[0].label.length <= 4 ? ticks : ticks.filter((t) => t.index === 0 || t.index / (count - 1) > 0.24));
+
 function chartModel(result, label, custom) {
   const values = result.assets.flatMap((a) => a.points.map((p) => p.roiPct));
   const lo = Math.min(0, ...values);
@@ -263,9 +269,10 @@ function chartModel(result, label, custom) {
     yTicks.push({ value, label: value === 0 ? "0%" : `${value < 0 ? "−" : "+"}${tickText(Math.abs(value))}%` });
   }
   const count = result.months.length;
+  const ticks = monthTicks(result.months, custom);
   return {
     caption: "Gain or loss on the money put in so far",
-    count, min, max, yTicks, xTicks: monthTicks(result.months, custom),
+    count, min, max, yTicks, xTicks: pageTicks(ticks, count),
     months: result.months.map((m) => (custom ? `Year ${Number(m.slice(0, 4))}, month ${Number(m.slice(5, 7))}` : formatMonth(m))),
     series: result.assets.map((a) => ({ id: a.id, label: label(a.id), values: a.points.map((p) => p.roiPct), money: a.points.map((p) => money(p.value)) }))
   };
@@ -376,7 +383,7 @@ function compareDemoView(data, form) {
     plan: view.plan,
     label: view.kind,
     badge: found.map((n) => n.badge).join(" · "),
-    chart: view.chart,
+    chart: { ...view.chart, xTicks: monthTicks(result.months, custom) },
     ranked: rows.map((r) => ({ id: r.id, label: r.label, multiple: r.multiple, roi: cardPct(byId[r.id].roiPct), detail: `Max drop ${r.maxDrawdown} · underwater ${r.underwater.replace(" months", "")} mo`,
       benchmark: `vs lump sum ${r.lumpSumShort}: ${r.vsLumpSumShort} (${cardPct(byId[r.id].lumpSum.aheadPct)})` })),
     footer: custom
@@ -510,9 +517,7 @@ function startsChart(result, label) {
   const starts = result.windows.map((w) => w.from);
   return {
     caption: `Ending value ÷ money put in, by start month${log ? " (doubling scale)" : ""}`,
-    // This chart keeps room for the end labels, so a tick close to the first label would run into it.
-    count: starts.length, log, min, max, yTicks,
-    xTicks: monthTicks(starts, false).filter((t) => t.index === 0 || t.index / (starts.length - 1) > 0.23),
+    count: starts.length, log, min, max, yTicks, xTicks: pageTicks(monthTicks(starts, false), starts.length),
     series: result.stats.map((s, k) => ({ id: s.id, label: label(s.id), values: result.windows.map((w) => w.assets[k].multiple) }))
   };
 }
@@ -588,13 +593,16 @@ function startsDemoView(data, form) {
     more: r.windows.length === 1 ? "" : r.windows.length === total ? `Every window ended the same.`
       : `The oldest of ${r.windows.length} windows with this result.`
   });
-  const middle = total === 1 ? "the only window"
+  const middle = total === 1 ? "The only window"
     : total % 2 === 1 ? `The middle of the ${total} results: a statistic, so it has no dates`
       : `Halfway between the two middle results of ${total}: not any one window`;
   const spread = (s) => {
     if (total === 1) return `The same ${invested} ended at ${money(s.best.finalValue)} in the only window.`;
     if (s.best.windows.length === total) return `The same ${invested} ended at ${money(s.best.finalValue)} in every window.`;
-    return `The same ${invested} ended between ${money(s.worst.finalValue)} and ${money(s.best.finalValue)}, depending on the start month.`;
+    const [low, high] = [money(s.worst.finalValue), money(s.best.finalValue)];
+    // A tiny plan can differ only in the cents, which whole dollars do not show.
+    if (low === high) return `The same ${invested} ended at about ${high} in every window.`;
+    return `The same ${invested} ended between ${low} and ${high}, depending on the start month.`;
   };
 
   const view = {

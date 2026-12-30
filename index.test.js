@@ -4723,6 +4723,10 @@ test("Start dates view: clear errors for assets, amount and unsupported duration
   const one = Compare.startsDemoView(data, { ...Compare.STARTS_DEFAULT_FORM, months: "68" }).view;
   assert(/no other start dates/.test(one.coverage) && /in the only window/.test(one.rows[0].range));
   assert(one.bandCaption.startsWith("Where the only window ended"), one.bandCaption);
+  assert.strictEqual(one.rows[0].median.note, "The only window");
+  // Results that differ only in the cents are not worded as a range from a figure to itself.
+  const tiny = Compare.startsDemoView(data, { assets: ["sp500"], amount: "1", months: "2" }).view;
+  assert.strictEqual(tiny.rows[0].range, "The same $2 ended at about $2 in every window.");
   assert.deepStrictEqual(plain(Compare.startsDemoView(data, { ...Compare.STARTS_DEFAULT_FORM, assets: ["btc", "eth"], amount: "33.33" }).view.invested), "$399.96", "exact contributions, cents and all");
 });
 
@@ -4753,10 +4757,30 @@ test("Start dates chart: every result fits the scale, 1× included, doubling onl
   // No tick close enough to the first one for their labels to overlap, at any holding period.
   for (let months = 2; months <= 68; months++) {
     const c = chart({ months: String(months) });
-    for (const t of c.xTicks.slice(1)) assert(t.index / (c.count - 1) > 0.23, `${months} months: ${t.label}`);
+    for (const t of c.xTicks.slice(1)) assert(t.index / (c.count - 1) > 0.24, `${months} months: ${t.label}`);
   }
   assert.deepStrictEqual([chart({}).log, chart({ assets: ["btc"] }).log], [true, false]);
   assert.deepStrictEqual(plain(chart({}).yTicks.map((t) => t.label)), ["0.25×", "0.5×", "1×", "2×", "4×", "8×", "16×", "32×"]);
+});
+
+test("Compare chart: month labels leave room after the first one, in every custom range", () => {
+  const { Compare, data } = loadDemoCompare();
+  const months = Compare.monthOptions(data, ["btc", "sp500"]).map((m) => m.value);
+  // Twelve starting months cover every place in the calendar a range can begin.
+  for (const from of months.slice(0, 12)) {
+    for (const to of months.filter((m) => m > from)) {
+      const form = { ...Compare.DEFAULT_FORM, window: "range", assets: ["btc", "sp500"], cadence: "monthly", from, to };
+      const c = Compare.compareDemoView(data, form).view.chart;
+      const clear = c.xTicks[0].label.length > 4 ? 0.24 : 0.17;
+      for (const t of c.xTicks.slice(1)) assert(t.index / (c.count - 1) > clear, `${from}..${to}: ${t.label}`);
+    }
+  }
+  // A year label is narrow, so the 2021–2025 window keeps every year.
+  const cycle = Compare.compareDemoView(data, { ...Compare.DEFAULT_FORM, window: "cycle" }).view.chart;
+  assert.deepStrictEqual(plain(cycle.xTicks.map((t) => t.label)), ["2021", "2022", "2023", "2024", "2025"]);
+  // The card is wider, so it keeps a label the page leaves out.
+  const { view } = Compare.compareDemoView(data, { ...Compare.DEFAULT_FORM, window: "range", from: "2020-05", to: "2023-07" });
+  assert(!view.chart.xTicks.some((t) => t.label === "2021") && view.card.includes(">2021</text>"));
 });
 
 test("README start-date challenge example matches the monthly data", () => {

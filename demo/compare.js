@@ -205,6 +205,15 @@
     return node;
   }
 
+  // Each series' name after a piece of its line, right of where the lines end at x. Names are spread
+  // apart, so the selection dot beside one can belong to another.
+  function endLabels(root, series, x, ys) {
+    series.forEach(function (s, i) {
+      svg("line", { x1: x + 7, x2: x + 19, y1: ys[i], y2: ys[i], class: "series cmp-line line-" + s.id }, root);
+      svg("text", { x: x + 22, y: ys[i] + 4, class: "axis end-label" }, root, s.label);
+    });
+  }
+
   var cursor = null; // { index, show(index) } for the chart on screen
 
   function drawChart(v) {
@@ -213,7 +222,7 @@
     box.replaceChildren();
     // "+8000%" needs more room than "+800%".
     var wide = c.yTicks.some(function (t) { return t.label.length > 5; });
-    var W = 360, H = 240, L = wide ? 58 : 48, R = 56, T = 10, B = 26;
+    var W = 360, H = 240, L = wide ? 58 : 48, R = 72, T = 10, B = 26;
     var x = function (i) { return L + (i / Math.max(1, c.count - 1)) * (W - L - R); };
     var y = function (val) { return T + (1 - (val - c.min) / (c.max - c.min)) * (H - T - B); };
     var root = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", class: "chart-svg" });
@@ -229,9 +238,7 @@
       svg("polyline", { points: s.values.map(function (val, i) { return x(i).toFixed(1) + "," + y(val).toFixed(1); }).join(" "), class: "series cmp-line line-" + s.id, fill: "none" }, root);
     });
     var ends = Compare.spreadLabels(c.series.map(function (s) { return y(s.values[s.values.length - 1]); }), 13, T + 4, H - B - 2);
-    c.series.forEach(function (s, i) {
-      svg("text", { x: W - R + 5, y: ends[i] + 4, class: "axis end-label" }, root, s.label);
-    });
+    endLabels(root, c.series, W - R, ends);
     var hair = svg("line", { x1: 0, x2: 0, y1: T, y2: H - B, class: "crosshair" }, root);
     var dots = c.series.map(function (s) { return svg("circle", { r: 3.5, class: "dot dot-" + s.id }, root); });
     box.appendChild(root);
@@ -349,7 +356,7 @@
   fillForm(Compare.DEFAULT_FORM);
   openLink(true);
   // The Start dates mode below builds its page with the same helpers.
-  window.DcaCompareUi = { make: make, choice: choice, svg: svg, link: link, sourceList: sourceList };
+  window.DcaCompareUi = { make: make, choice: choice, svg: svg, link: link, sourceList: sourceList, endLabels: endLabels };
 })();
 
 // Contribution plans, the Compare tab's other mode: the same plan with two regular contributions.
@@ -680,12 +687,7 @@
       else svg("polyline", { points: s.values.map(function (value, i) { return x(i).toFixed(1) + "," + y(value).toFixed(1); }).join(" "), class: "series cmp-line line-" + s.id, fill: "none" }, root);
     });
     var ends = Compare.spreadLabels(c.series.map(function (s) { return y(s.values[s.values.length - 1]); }), 13, T + 4, H - B - 2);
-    c.series.forEach(function (s, i) {
-      // A piece of the asset's own line before its name: names are spread apart, so the selection
-      // dot beside one can belong to another.
-      svg("line", { x1: x(c.count - 1) + 7, x2: x(c.count - 1) + 19, y1: ends[i], y2: ends[i], class: "series cmp-line line-" + s.id }, root);
-      svg("text", { x: x(c.count - 1) + 22, y: ends[i] + 4, class: "axis end-label" }, root, s.label);
-    });
+    Ui.endLabels(root, c.series, x(c.count - 1), ends);
     var hair = svg("line", { x1: 0, x2: 0, y1: T, y2: H - B, class: "crosshair" }, root);
     var dots = c.series.map(function (s) { return svg("circle", { r: 3.5, class: "dot dot-" + s.id }, root); });
     box.appendChild(root);
@@ -750,7 +752,7 @@
   el("cmp-mode-starts").addEventListener("click", function (event) {
     var link = event.target.closest('a[href^="#compare="]');
     // A new tab or window keeps this page as it is.
-    if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+    if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       openedAt = window.scrollY;
       openedFrom = link;
     }
@@ -783,7 +785,8 @@
     // After the browser's own scroll restoring.
     setTimeout(function () {
       window.scrollTo(0, y);
-      openedFrom.focus({ preventScroll: true });
+      // Editing the plan since then replaces the card links, so that one may be gone.
+      (openedFrom.isConnected ? openedFrom : mode).focus({ preventScroll: true });
     }, 0);
   });
   back.addEventListener("click", function () { window.history.back(); });
