@@ -524,6 +524,8 @@
   var selected = "";
   // Set while a window opened from here is on screen, so Back returns to this mode.
   var openedAt = null;
+  // The link that opened it, which gets the focus back.
+  var openedFrom = null;
 
   function el(id) { return document.getElementById(id); }
   function setText(id, text) { el(id).textContent = text; }
@@ -724,8 +726,9 @@
     function pick(event) {
       var rect = root.getBoundingClientRect();
       var px = ((event.clientX - rect.left) / rect.width) * W;
-      var i = c.count === 1 ? 0 : Math.round(((px - L) / (W - L - R)) * (c.count - 1));
-      show(i);
+      var i = c.count === 1 ? 0 : Math.max(0, Math.min(c.count - 1, Math.round(((px - L) / (W - L - R)) * (c.count - 1))));
+      // Only a new month rewrites the readout, which screen readers announce.
+      if (i !== el("starts-window").selectedIndex) show(i);
     }
   }
 
@@ -747,7 +750,10 @@
   el("cmp-mode-starts").addEventListener("click", function (event) {
     var link = event.target.closest('a[href^="#compare="]');
     // A new tab or window keeps this page as it is.
-    if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey) openedAt = window.scrollY;
+    if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+      openedAt = window.scrollY;
+      openedFrom = link;
+    }
   });
   function forget() {
     openedAt = null;
@@ -764,12 +770,21 @@
     back.focus({ preventScroll: true });
   });
   window.addEventListener("popstate", function () {
-    if (openedAt === null || back.hidden || /^#compare=/.test(location.hash)) return;
+    // Forward to the window from another tab: the entry behind it is that tab's now, so there is no
+    // way back to offer. (tabs.js switches on hashchange, which comes later.)
+    if (back.hidden && el("panel-compare").hidden && /^#compare=/.test(location.hash)) openedAt = null;
+    // Only the entry the window was opened from: another tab's address is not a way back.
+    if (openedAt === null || back.hidden || location.hash !== "#compare") return;
     var y = openedAt;
     mode.checked = true;
     mode.dispatchEvent(new Event("change"));
+    // The mode change forgot the window, but Forward can open it again and needs its way back.
+    openedAt = y;
     // After the browser's own scroll restoring.
-    setTimeout(function () { window.scrollTo(0, y); }, 0);
+    setTimeout(function () {
+      window.scrollTo(0, y);
+      openedFrom.focus({ preventScroll: true });
+    }, 0);
   });
   back.addEventListener("click", function () { window.history.back(); });
 

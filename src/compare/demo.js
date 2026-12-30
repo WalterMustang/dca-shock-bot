@@ -510,7 +510,9 @@ function startsChart(result, label) {
   const starts = result.windows.map((w) => w.from);
   return {
     caption: `Ending value ÷ money put in, by start month${log ? " (doubling scale)" : ""}`,
-    count: starts.length, log, min, max, yTicks, xTicks: monthTicks(starts, false),
+    // This chart keeps room for the end labels, so a tick close to the first label would run into it.
+    count: starts.length, log, min, max, yTicks,
+    xTicks: monthTicks(starts, false).filter((t) => t.index === 0 || t.index / (starts.length - 1) > 0.23),
     series: result.stats.map((s, k) => ({ id: s.id, label: label(s.id), values: result.windows.map((w) => w.assets[k].multiple) }))
   };
 }
@@ -618,7 +620,7 @@ function startsDemoView(data, form) {
       values: windows[i].assets.map((a) => ({ id: a.id, label: label(a.id), multiple: multipleText(a.multiple), value: money(a.finalValue) }))
     })),
     chart: startsChart(result, label),
-    bandCaption: `How many of the ${count(total, "window")} ended in each range of ending value ÷ money put in. A range includes its lower figure: exactly 1× counts in 1× to 1.25×.`,
+    bandCaption: `${total === 1 ? "Where the only window ended, by range" : `How many of the ${total} windows ended in each range`} of ending value ÷ money put in. A range includes its lower figure: exactly 1× counts in 1× to 1.25×.`,
     bands: bandRows(result),
     notes: [
       "Monthly average prices: each buy, and the value at the end, use that month's average. Nobody could count on trading at exactly these prices.",

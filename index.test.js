@@ -4722,6 +4722,7 @@ test("Start dates view: clear errors for assets, amount and unsupported duration
   }
   const one = Compare.startsDemoView(data, { ...Compare.STARTS_DEFAULT_FORM, months: "68" }).view;
   assert(/no other start dates/.test(one.coverage) && /in the only window/.test(one.rows[0].range));
+  assert(one.bandCaption.startsWith("Where the only window ended"), one.bandCaption);
   assert.deepStrictEqual(plain(Compare.startsDemoView(data, { ...Compare.STARTS_DEFAULT_FORM, assets: ["btc", "eth"], amount: "33.33" }).view.invested), "$399.96", "exact contributions, cents and all");
 });
 
@@ -4748,6 +4749,11 @@ test("Start dates chart: every result fits the scale, 1× included, doubling onl
     assert(c.min <= Math.min(1, ...values) + 1e-9 && c.max >= Math.max(1, ...values) - 1e-9 && c.max > c.min, JSON.stringify([extra, c.min, c.max]));
     assert.strictEqual(c.count, c.series[0].values.length);
     assert(c.yTicks.length >= 2 && c.yTicks.length <= 10, `${c.yTicks.length} lines`);
+  }
+  // No tick close enough to the first one for their labels to overlap, at any holding period.
+  for (let months = 2; months <= 68; months++) {
+    const c = chart({ months: String(months) });
+    for (const t of c.xTicks.slice(1)) assert(t.index / (c.count - 1) > 0.23, `${months} months: ${t.label}`);
   }
   assert.deepStrictEqual([chart({}).log, chart({ assets: ["btc"] }).log], [true, false]);
   assert.deepStrictEqual(plain(chart({}).yTicks.map((t) => t.label)), ["0.25×", "0.5×", "1×", "2×", "4×", "8×", "16×", "32×"]);
