@@ -23,7 +23,7 @@ The browser demo is designed for a 390px phone first. Wider screens get the same
 - The Simulator image is indexed (money put in = 100) and shows no amounts until the visitor turns them on. The contribution schedule image follows the same rule; its goal is shown only with amounts.
 - `#preset=` links carry a built-in preset ID only, never typed values.
 - Simulator plan links (`#plan=1:…`) include private amounts, active schedule and goal. Warn before copying and require explicit consent for each copy.
-- The CSV, the Compare card and `#compare=` links do contain the typed amounts, and the page says so next to them.
+- The CSV, the Compare card, the Replay chart, and `#compare=` and `#replay=` links do contain the typed amounts, and the page says so next to them.
 - Compare's contribution plans put nothing in a link or a file.
 - Compare's Start dates put nothing in a file, and nothing in the address until a window is opened, which is an ordinary comparison link with the amount.
 - Nothing is stored: no cookies, local storage or analytics.

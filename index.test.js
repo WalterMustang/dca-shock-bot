@@ -2886,7 +2886,7 @@ function loadTabsPage(hash) {
 }
 
 test("Demo tabs: the page opens on Simulator, #simulator, #coach, #replay, #compare and shared comparisons are deep links", () => {
-  for (const [hash, tab] of [["", "simulator"], ["#simulator", "simulator"], ["#coach", "coach"], ["#replay", "replay"], ["#compare", "compare"], ["#compare=bear&assets=btc,eth&amount=100&cadence=weekly", "compare"], ["#compared", "simulator"], ["#nope", "simulator"], ["#preset=bull", "simulator"], ["#preset=nope", "simulator"]]) {
+  for (const [hash, tab] of [["", "simulator"], ["#simulator", "simulator"], ["#coach", "coach"], ["#replay", "replay"], ["#replay=whatif&asset=eth&amount=100&freq=monthly&from=2020-03", "replay"], ["#replay=nope", "replay"], ["#replayed", "simulator"], ["#compare", "compare"], ["#compare=bear&assets=btc,eth&amount=100&cadence=weekly", "compare"], ["#compared", "simulator"], ["#nope", "simulator"], ["#preset=bull", "simulator"], ["#preset=nope", "simulator"]]) {
     const page = loadTabsPage(hash);
     assert.deepStrictEqual(page.selected(), [tab], `hash "${hash}"`);
     assert.deepStrictEqual(page.visible(), [`panel-${tab}`], `only the ${tab} panel shows for "${hash}"`);
@@ -3082,6 +3082,120 @@ test("Demo page: Replay has its own #replay tab and panel, hidden until chosen",
   assert(/CC BY-NC 4\.0/.test(html), "license stated on the page");
   const replayPanel = html.slice(html.indexOf('id="panel-replay"'), html.indexOf('id="panel-compare"'));
   assert(/Historical result/.test(replayPanel) && !/Illustrative/.test(replayPanel), "Replay is labelled historical, not illustrative");
+});
+
+// Replay calculator: "What if I had DCA'd?" (src/replay/demo.js, demo/replay.js)
+const { replayMonthly } = require("./src/replay/replay");
+const whatIf = require("./src/replay/demo");
+const whatIfData = () => ({ weekly: loadReplayData(), monthly: require("./scripts/build-demo").loadCompareData() });
+const ETH_FORM = { asset: "eth", amount: "100", freq: "monthly", from: "2020-03" };
+
+test("What if: monthly buys on a tiny series, worked out by hand", () => {
+  const ds = { id: "x", prices: [["2024-01", 40], ["2024-02", 50], ["2024-03", 20], ["2024-04", 100]] };
+  // From February: 100/50 + 100/20 + 100/100 = 2 + 5 + 1 = 8 units, worth 800 at the last price.
+  const r = replayMonthly(ds, { amount: 100, from: "2024-02" });
+  assert(r.ok, r.error);
+  assert.deepStrictEqual([r.from, r.to, r.buys, r.contributed, r.units, r.endingValue, r.gain, r.averageCost], ["2024-02", "2024-04", 3, 300, 8, 800, 500, 37.5]);
+  assertClose(r.gainPct, 500 / 3, 1e-9);
+  assertClose(r.priceDrawdown.pct, -60, 1e-9);
+  assert.deepStrictEqual([r.priceDrawdown.peakDate, r.priceDrawdown.troughDate], ["2024-02", "2024-03"]);
+  assert.deepStrictEqual(r.weeks.map((w) => [w.date, w.contributed, w.value]), [["2024-02", 100, 100], ["2024-03", 200, 140], ["2024-04", 300, 800]]);
+
+  assert(!replayMonthly(ds, { amount: 100, from: "2023-12" }).ok, "a start before the data is refused, not moved");
+  assert(!replayMonthly(ds, { amount: 100, from: "2024-04" }).ok, "one month is no window");
+  assert(!replayMonthly(ds, { amount: 0, from: "2024-01" }).ok);
+  assert(!replayMonthly({ id: "x", prices: ds.prices.filter((_, i) => i !== 2) }, { amount: 100, from: "2024-01" }).ok, "a gap is refused, not filled");
+});
+
+test("What if: every asset from its own prices, ETH from March 2020 recomputed from the data file", () => {
+  const data = whatIfData();
+  for (const [asset, from] of [["btc", "2020-01"], ["eth", "2020-03"], ["sol", "2020-05"], ["sp500", "2025-11"]]) {
+    const r = whatIf.whatIfView(data, { asset, amount: "100", freq: "monthly", from });
+    assert(r.ok, JSON.stringify(r.errors));
+    const prices = data.monthly[asset].prices.filter(([m]) => m >= from).map(([, p]) => p);
+    const units = prices.reduce((sum, p) => sum + 100 / p, 0);
+    assert.strictEqual(r.result.buys, prices.length);
+    assertClose(r.result.units, units, units * 1e-12);
+    assertClose(r.result.endingValue, units * prices[prices.length - 1], 1e-6 * units * prices[prices.length - 1]);
+    assert(r.view.chartSvg.includes(data.monthly[asset].license.attribution) && r.view.chartSvg.includes(data.monthly[asset].license.name), `${asset} chart keeps its credit`);
+  }
+  const { view } = whatIf.whatIfView(data, ETH_FORM);
+  assert.strictEqual(view.subtitle, "$100 every month · Mar 2020 – Dec 2025 · 70 monthly buys");
+  assert.deepStrictEqual([view.contributed, view.endingValue, view.gain, view.gainPct, view.units], ["$7,000", "$19,127", "+$12,127", "+173.2%", "6.3377 ETH"]);
+  assert.strictEqual(view.chartFile, "replay-eth-monthly-from-2020-03.svg");
+});
+
+test("What if: the default form is the fixed example, chart file included", () => {
+  const data = whatIfData();
+  const r = whatIf.whatIfView(data, whatIf.WHATIF_DEFAULT_FORM);
+  assert(r.ok, JSON.stringify(r.errors));
+  const fixed = whatIf.replayExampleView(data.weekly, "btc-usd-100-weekly-5y");
+  assert.deepStrictEqual(r.view, fixed.view);
+  const later = whatIf.whatIfView(data, { ...whatIf.WHATIF_DEFAULT_FORM, from: "2022-02" });
+  assert.strictEqual(later.result.from, "2022-02-07", "weekly starts on the month's first Monday");
+  assert.strictEqual(later.view.chartFile, "replay-btc-weekly-from-2022-02.svg");
+});
+
+test("What if: weekly is for BTC only", () => {
+  const data = whatIfData();
+  for (const asset of ["eth", "sol", "sp500"]) {
+    const form = { asset, amount: "100", freq: "weekly", from: "2022-01" };
+    assert(/BTC only/.test(whatIf.whatIfView(data, form).errors.freq), asset);
+    assert.strictEqual(whatIf.whatIfFromHash(`#replay=whatif&asset=${asset}&amount=100&freq=weekly&from=2022-01`, data), null);
+  }
+  assert(whatIf.whatIfView(data, { asset: "btc", amount: "100", freq: "weekly", from: "2022-01" }).ok);
+});
+
+test("What if: clear messages for the start month and the amount", () => {
+  const data = whatIfData();
+  const errors = (changes) => { const r = whatIf.whatIfView(data, { ...ETH_FORM, ...changes }); return r.ok ? {} : r.errors; };
+  assert.deepStrictEqual(errors({ asset: "sol" }), { from: "SOL prices begin in May 2020. Start then or later." });
+  assert.deepStrictEqual(errors({ asset: "btc", freq: "weekly" }), { from: "Weekly BTC prices begin in Jan 2021. Start then or later, or switch to monthly." });
+  assert.deepStrictEqual(errors({ from: "2025-12" }), { from: "Too close to the end of the data (Dec 2025). Start in Nov 2025 or earlier." });
+  assert.deepStrictEqual(errors({ from: "2025-11" }), {});
+  for (const from of ["", "2020-13", "2020", undefined]) assert(errors({ from }).from, String(from));
+  for (const amount of ["0", "0.99", "1000001"]) assert.strictEqual(errors({ amount }).amount, "Use an amount from $1 to $1,000,000.", amount);
+  for (const amount of ["", "abc", "-5", "1,125"]) assert(errors({ amount }).amount, amount);
+  assert(errors({ asset: "__proto__" }).asset);
+});
+
+test("What if: small and huge plans stay readable", () => {
+  const data = whatIfData();
+  const small = whatIf.whatIfView(data, { asset: "btc", amount: "1", freq: "monthly", from: "2025-11" }).view;
+  assert(Number(small.units.split(" ")[0]) > 0, small.units);
+  assert.strictEqual(small.contributed, "$2.00");
+  assert(small.chartSvg.includes(">Nov 2025<") && small.chartSvg.includes(">Dec 2025<"), "a short window labels its months");
+  const axis = [...small.chartSvg.matchAll(/text-anchor="end">\$(\d+)</g)].map((m) => m[1]);
+  assert.strictEqual(new Set(axis).size, axis.length, "no repeated axis labels");
+  assert(whatIf.whatIfView(data, { asset: "sol", amount: "1000000", freq: "monthly", from: "2020-05" }).ok);
+});
+
+test("What if link: round trip, with only the page's origin and path besides", () => {
+  const data = whatIfData();
+  const page = { protocol: "https:", origin: "https://example.org", pathname: "/demo/", search: "?q=private", hash: "#x" };
+  for (const form of [ETH_FORM, whatIf.WHATIF_DEFAULT_FORM, { asset: "sp500", amount: "12.5", freq: "monthly", from: "2024-07" }, { asset: "btc", amount: "1.1250", freq: "weekly", from: "2023-01" }]) {
+    const r = whatIf.whatIfView(data, form);
+    const url = whatIf.whatIfLink(r.values, page);
+    assert(url.startsWith("https://example.org/demo/#replay=whatif&") && !url.includes("private"), url);
+    const back = whatIf.whatIfFromHash(url.slice(url.indexOf("#")), data);
+    assert(back, url);
+    assert.deepStrictEqual(whatIf.whatIfView(data, back), r);
+  }
+  assert.strictEqual(whatIf.whatIfLink(whatIf.whatIfView(data, ETH_FORM).values, page), "https://example.org/demo/#replay=whatif&asset=eth&amount=100&freq=monthly&from=2020-03");
+  assert(whatIf.whatIfLink(whatIf.whatIfView(data, ETH_FORM).values, { protocol: "file:", origin: "null", pathname: "/home/me/x" }).startsWith("https://waltermustang.github.io/dca-shock-bot/#replay="));
+});
+
+test("What if link: damaged or out-of-range links are refused", () => {
+  const data = whatIfData();
+  const good = "#replay=whatif&asset=eth&amount=100&freq=monthly&from=2020-03";
+  assert(whatIf.whatIfFromHash(good, data));
+  for (const hash of [null, undefined, "", "#replay", "#replay=", "#replay=whatif", "#replay=whatif&", "#replay=other&asset=eth&amount=100&freq=monthly&from=2020-03",
+    good.slice(0, -1), good.replace("&from=2020-03", ""), good.replace("eth", "doge"), good.replace("eth", "__proto__"), good.replace("eth", "sol"),
+    good.replace("100", "0"), good.replace("100", "1000001"), good.replace("100", "1e3"), good.replace("100", "-5"), good.replace("100", ""), good.replace("100", "<b>"),
+    good.replace("monthly", "daily"), good.replace("2020-03", "2019-12"), good.replace("2020-03", "2025-12"), good.replace("2020-03", "2020-13"),
+    `${good}&from=2020-04`, `${good}&__proto__=1`, `${good}&to=2021-01`, `${good}=1`, good + "0".repeat(300)]) {
+    assert.strictEqual(whatIf.whatIfFromHash(hash, data), null, String(hash));
+  }
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

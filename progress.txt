@@ -211,3 +211,11 @@
 - No new data, dependency, source file or Telegram change. No file export for this mode.
 - Checked in emulated Chromium only (390px, 320px, desktop), not on a real phone.
 - Review also fixed older faults on the existing Compare chart: month labels overlapping in custom ranges, "S&P 500" split at 320px, and a selection dot sitting beside another asset's end label.
+
+## Replay: "What if I had DCA'd?" calculator (2026-12-30)
+
+- Replay takes an asset (BTC, ETH, SOL, S&P 500), an amount, a start month and a frequency, up to the last price in the data. The old fixed example is the default state, chart file included, so `#replay` still shows the same numbers.
+- Monthly buys run on Compare's `compareAssets` (`replayMonthly`), weekly BTC on `replayWeekly`. Weekly plans start on the first Monday of the month.
+- Links: `#replay=whatif&asset=eth&amount=100&freq=monthly&from=2020-03`. A damaged link opens the example and says so.
+- No new data, dependency or source file. Compare is unchanged.
+- Checked in emulated Chromium only (320, 390 and 430px), not on a real phone.

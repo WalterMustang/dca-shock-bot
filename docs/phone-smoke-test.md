@@ -38,6 +38,7 @@ Open each link in a new tab.
 
 - [ ] <https://waltermustang.github.io/dca-shock-bot/#coach> opens with **Coach** selected and a projected balance of `CHF 86,009`.
 - [ ] <https://waltermustang.github.io/dca-shock-bot/#replay> opens with **Replay** selected, `$26,100` put in and a value of `$56,447`.
+- [ ] <https://waltermustang.github.io/dca-shock-bot/#replay=whatif&asset=eth&amount=100&freq=monthly&from=2020-03> opens **Replay** on ETH, `$7,000` put in and a value of `$19,127`. Tap **SOL**: an error under Start says SOL prices begin in May 2020. Then tap **Back to the example**.
 
 ### 5. Download the Replay chart
 

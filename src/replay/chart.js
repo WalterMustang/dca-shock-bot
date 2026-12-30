@@ -4,7 +4,9 @@
 
 const { W, H, FONT, esc, niceStep, compactMoney } = require("../ui/svg");
 
-const dayNumber = (iso) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / 86400000;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** Day count of "2021-01-04", or of the first day of a month like "2021-01". */
+const dayNumber = (iso) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10) || 1)) / 86400000;
 
 /**
  * @param {{title:string, subtitle:string, symbol:string,
@@ -18,7 +20,9 @@ function renderReplayChartSvg(c) {
   const d0 = dayNumber(c.weeks[0].date);
   const d1 = dayNumber(c.weeks[c.weeks.length - 1].date);
   const max = Math.max(1, ...c.weeks.map((w) => Math.max(w.value, w.contributed)));
-  const step = niceStep(max, 4);
+  // Axis labels under $1,000 are whole dollars, so the steps are too.
+  const nice = Math.max(1, niceStep(max, 4));
+  const step = nice === 2.5 ? 5 : nice;
   const yTop = Math.ceil(max / step) * step;
   const x = (iso) => left + ((dayNumber(iso) - d0) / Math.max(1, d1 - d0)) * (right - left);
   const y = (v) => bottom - (v / yTop) * (bottom - top);
@@ -37,14 +41,22 @@ function renderReplayChartSvg(c) {
   }
   const firstYear = Number(c.weeks[0].date.slice(0, 4));
   const lastYear = Number(c.weeks[c.weeks.length - 1].date.slice(0, 4));
+  const ticks = [];
   for (let yr = firstYear; yr <= lastYear + 1; yr++) {
     const iso = `${yr}-01-01`;
     const dn = dayNumber(iso);
     // Only years that start inside the window (the first one may start a few days before it).
     if (dn < d0 - 7 || dn > d1) continue;
-    const tx = Math.max(left, x(iso));
+    ticks.push({ tx: Math.max(left, x(iso)), label: String(yr) });
+  }
+  // A window too short for two years on the axis gets its first and last month instead.
+  if (ticks.length < 2) {
+    const monthTick = ({ date }) => ({ tx: x(date), label: `${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` });
+    ticks.splice(0, ticks.length, monthTick(c.weeks[0]), monthTick(c.weeks[c.weeks.length - 1]));
+  }
+  for (const { tx, label } of ticks) {
     out.push(`<line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${bottom}" y2="${bottom + 6}" stroke="#9aa0ab"/>`);
-    text(tx.toFixed(1), bottom + 28, String(yr), 'font-size="17" fill="#5d6370" text-anchor="middle"');
+    text(tx.toFixed(1), bottom + 28, label, 'font-size="17" fill="#5d6370" text-anchor="middle"');
   }
   const path = (key) => c.weeks.map((w) => `${x(w.date).toFixed(1)},${y(w[key]).toFixed(1)}`).join(" ");
   out.push(`<polyline points="${path("contributed")}" fill="none" stroke="#5d6370" stroke-width="3" stroke-dasharray="3 6" stroke-linecap="round"/>`);

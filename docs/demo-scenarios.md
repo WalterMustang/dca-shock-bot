@@ -3,7 +3,7 @@
 Six scenarios you can verify against the [live browser demo](https://waltermustang.github.io/dca-shock-bot/) or a local build (`npm run demo`).
 
 - **Scenarios 1 and 2 are hypothetical**: they use constant return and crash assumptions in the **Simulator** tab (`#simulator`) and match the Telegram bot's `/dca` command.
-- **Scenario 3 is historical**: the **Replay** tab (`#replay`) uses pinned weekly BTC/USD prices from 2021 to 2025 (price only; not a prediction).
+- **Scenario 3 is historical**: the **Replay** tab (`#replay`) opens on pinned weekly BTC/USD prices from 2021 to 2025 (price only; not a prediction).
 - **Scenario 4 is historical**: the **Compare** tab (`#compare`) uses pinned monthly average prices (price only; not a prediction).
 - **Scenario 5 is hypothetical**: **Contribution plans** in the **Compare** tab, with the same assumptions as scenario 2.
 - **Scenario 6 is historical**: **Start dates** in the **Compare** tab runs one plan from every start month in the same monthly data as scenario 4.
@@ -44,16 +44,18 @@ Click the **Base** preset on the **Simulator** tab (matches `/dca 100 10 7 shock
 
 ## 3. Pinned BTC/USD five-year replay (Historical — Replay)
 
-Open the **Replay** tab (`#replay`), which runs the pinned `btc-usd-100-weekly-5y` example on `data/replay/btc-usd.json` (Coin Metrics Community Data `PriceUSD`, commit `f1a36afb962731c387bb03982758ab0103063da5`, CC BY-NC 4.0).
+Open the **Replay** tab (`#replay`), which opens on the pinned `btc-usd-100-weekly-5y` example on `data/replay/btc-usd.json` (Coin Metrics Community Data `PriceUSD`, commit `f1a36afb962731c387bb03982758ab0103063da5`, CC BY-NC 4.0).
 
 **Inputs**
-- Fixed example: `$100` every Monday from `4 Jan 2021` to `29 Dec 2025` (`261` weekly buys, price only)
+- Default example: `$100` every Monday from `4 Jan 2021` to `29 Dec 2025` (`261` weekly buys, price only)
 
 **Expected results**
 - Total contributed: `$26,100`
 - Value on `29 Dec 2025`: `$56,447` (`+$30,347` / `+116.3%` vs. money put in)
 - BTC bought: `0.6478 BTC` (average cost `$40,289.08` per BTC; price on `29 Dec 2025`: `$87,133.51`)
 - Largest weekly drawdown: `−76.6%` (`8 Nov 2021` to `21 Nov 2022`)
+
+**A shared calculation:** [this link](https://waltermustang.github.io/dca-shock-bot/#replay=whatif&asset=eth&amount=100&freq=monthly&from=2020-03) opens `$100` of ETH every month from `Mar 2020` to `Dec 2025` (`70` buys at monthly average prices): `$7,000` put in, `$19,127` at the end (`+173.2%`), `6.3377 ETH`.
 
 ## 4. Four assets through the 2022 bear market (Historical — Compare)
 
