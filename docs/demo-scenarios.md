@@ -1,11 +1,12 @@
 # Reproducible Demo Scenarios
 
-Five scenarios you can verify against the [live browser demo](https://waltermustang.github.io/dca-shock-bot/) or a local build (`npm run demo`).
+Six scenarios you can verify against the [live browser demo](https://waltermustang.github.io/dca-shock-bot/) or a local build (`npm run demo`).
 
 - **Scenarios 1 and 2 are hypothetical**: they use constant return and crash assumptions in the **Simulator** tab (`#simulator`) and match the Telegram bot's `/dca` command.
 - **Scenario 3 is historical**: the **Replay** tab (`#replay`) uses pinned weekly BTC/USD prices from 2021 to 2025 (price only; not a prediction).
 - **Scenario 4 is historical**: the **Compare** tab (`#compare`) uses pinned monthly average prices (price only; not a prediction).
 - **Scenario 5 is hypothetical**: **Contribution plans** in the **Compare** tab, with the same assumptions as scenario 2.
+- **Scenario 6 is historical**: **Start dates** in the **Compare** tab runs one plan from every start month in the same monthly data as scenario 4.
 
 ## 1. Simple no-crash plan (Hypothetical — Simulator)
 
@@ -107,6 +108,27 @@ Open the **Compare** tab and tap **Contribution plans**.
 | Projected ending value | `$66,043` | `$99,064` | `+$33,021` |
 
 Set plan B to `100`: every difference is `$0`. With plan B back at `150`, turn the crash off and set the return to `0`: growth is `$0` for both plans, and the whole `+$26,000` difference is the added contributions.
+
+## 6. Twelve months from every start month (Historical — Compare, Start dates)
+
+Open the **Compare** tab and tap **Start dates**.
+
+**Inputs** (the values it opens with)
+- BTC, ETH, SOL and S&P 500
+- `$100` a month, `12` months held
+
+**Expected results**: `57 windows of 12 months`, `$1,200` put into each asset in each window, and a note that `4` windows (starting Jan to Apr 2020) are left out because SOL has no prices for them.
+
+| Asset | Best | Median | Worst | Below money put in |
+| --- | --- | --- | --- | --- |
+| BTC | `3.68×` `$4,414` May 2020 – Apr 2021 | `1.27×` `$1,521` | `0.56×` `$675` Aug 2021 – Jul 2022 | 15 of 57 |
+| ETH | `5.86×` `$7,038` Jun 2020 – May 2021 | `1.12×` `$1,342` | `0.50×` `$601` Jul 2021 – Jun 2022 | 17 of 57 |
+| SOL | `27.72×` `$33,267` Oct 2020 – Sep 2021 | `1.33×` `$1,593` | `0.34×` `$413` Jan 2022 – Dec 2022 | 20 of 57 |
+| S&P 500 | `1.18×` `$1,421` May 2020 – Apr 2021 | `1.09×` `$1,304` | `0.89×` `$1,064` Nov 2021 – Oct 2022 | 13 of 57 |
+
+Tap BTC's worst window, **Aug 2021 – Jul 2022**: Compare opens with custom dates and monthly buys, and BTC ends with `$675` (`0.56×`) there too. `npm run compare -- --from 2021-08 --to 2022-07 --cadence monthly` prints the same. **Back to the start-date challenge** returns.
+
+Type `70` for months held: an error says the four assets cover `68` months and to leave out SOL. Turn every asset but BTC off and set `12`: `61` windows, best `$4,911` (Apr 2020 – Mar 2021).
 
 ## Verify from source
 

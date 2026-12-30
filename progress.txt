@@ -202,3 +202,11 @@
 - Months count from the plan's start; a week belongs to the month it starts in. A change month inside the pause is refused.
 - The chart, cards, CSV and preset links stay those of the flat plan; the schedule has its own private-by-default image and no CSV or link.
 - Checked in emulated Chromium only, not on a real phone. No Telegram command was added.
+
+## Compare: historical start-date challenge (2026-12-30)
+
+- Third Compare mode, "Start dates": the same monthly plan from every start month that leaves a full window, for 1 to 4 assets. Count and coverage, best/median/worst, a chart by start month, counts per range, and a link from a window to the same custom-date comparison.
+- Monthly buys only, so every window puts in the same money (weekly Monday buys would not). Windows need every chosen asset's prices; the others are listed as left out.
+- Engine `sweepStarts` (src/compare/compare.js) uses `compareAssets`' own per-window calculation; a test checks every window of every duration against it. Existing Compare output is unchanged.
+- No new data, dependency, source file or Telegram change. No file export for this mode.
+- Checked in emulated Chromium only (390px, 320px, desktop), not on a real phone.

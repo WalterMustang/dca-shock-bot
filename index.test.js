@@ -4530,6 +4530,255 @@ test("Quality: monthly averages cover every Monday including holidays", () => {
   assert.deepStrictEqual(r.weeklyBuyDates, ["2024-01-01", "2024-01-08", "2024-01-15", "2024-01-22", "2024-01-29"]);
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Start-date challenge (sweepStarts in src/compare/compare.js, startsDemoView, demo #compare)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const sweep = (datasets, months, amount = 100) => compareEngine.sweepStarts(datasets, { amount, months });
+/** [from, to, value of the k-th asset] for every window. */
+const sweptValues = (r, k = 0) => r.windows.map((w) => [w.from, w.to, w.assets[k].finalValue]);
+const windowsOf = (result) => result.windows.map((w) => `${w.from}..${w.to}`);
+
+test("Start dates: every window of a tiny series, worked out by hand, oldest to newest", () => {
+  // 100 a month: Jan+Feb buy 10 + 5 units, worth 15 × 20 = 300; Feb+Mar 5 + 10, worth 150; Mar+Apr 10 + 2.5, worth 500.
+  const a = monthly("a", "2024-01", [10, 20, 10, 40]);
+  const r = sweep([a], 2);
+  assert(r.ok, r.error);
+  assert.deepStrictEqual(sweptValues(r), [["2024-01", "2024-02", 300], ["2024-02", "2024-03", 150], ["2024-03", "2024-04", 500]]);
+  assert.deepStrictEqual([r.contributed, r.shared, r.separate, r.omitted], [200, { from: "2024-01", to: "2024-04", months: 4 }, 2, []]);
+  assert.deepStrictEqual(r.windows.map((w) => w.assets[0].multiple), [1.5, 0.75, 2.5]);
+  const [s] = r.stats;
+  assert.deepStrictEqual(s.best, { finalValue: 500, multiple: 2.5, windows: [{ from: "2024-03", to: "2024-04" }] });
+  assert.deepStrictEqual(s.worst, { finalValue: 150, multiple: 0.75, windows: [{ from: "2024-02", to: "2024-03" }] });
+  assert.deepStrictEqual(s.median, { finalValue: 300, multiple: 1.5 }, "the middle of three, with no window attached");
+  assert.strictEqual(s.below, 1);
+  // Ranges: under 0.5, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 5 and 10 or more.
+  assert.deepStrictEqual(s.bands, [0, 0, 1, 0, 0, 1, 1, 0, 0, 0]);
+
+  // An even number of windows: 250 and 700 give a median of 475, a result no window had.
+  const even = sweep([a], 3).stats[0];
+  assert.deepStrictEqual([even.worst.finalValue, even.median.finalValue, even.best.finalValue, even.below], [250, 475, 700, 1]);
+  assertClose(even.median.multiple, 475 / 300, 1e-12);
+  // The whole series is one window: best, median and worst are that result.
+  const whole = sweep([a], 4);
+  assert.deepStrictEqual(sweptValues(whole), [["2024-01", "2024-04", 1100]]);
+  assert.deepStrictEqual([whole.stats[0].best.finalValue, whole.stats[0].median.finalValue, whole.stats[0].worst.finalValue, whole.separate], [1100, 1100, 1100, 1]);
+});
+
+test("Start dates: tied windows are all listed, and flat prices end where the money went in", () => {
+  const tied = sweep([monthly("a", "2024-01", [10, 20, 10, 20])], 2).stats[0];
+  assert.deepStrictEqual(tied.best.windows, [{ from: "2024-01", to: "2024-02" }, { from: "2024-03", to: "2024-04" }], "oldest first");
+  assert.deepStrictEqual([tied.best.finalValue, tied.median.finalValue, tied.worst.finalValue], [300, 300, 150]);
+
+  // 100 a month at 3, 6, 7 and at 21, 42, 49 is worth 450 both times, but not to the last decimal.
+  const rounded = sweep([monthly("a", "2024-01", [3, 6, 7, 21, 42, 49])], 3);
+  const ends = rounded.windows.map((w) => w.assets[0].finalValue);
+  assert.notStrictEqual(ends[0], ends[3], "the arithmetic differs");
+  assert.deepStrictEqual(rounded.stats[0].worst.windows, [{ from: "2024-01", to: "2024-03" }, { from: "2024-04", to: "2024-06" }], "still a tie");
+  assertClose(rounded.stats[0].median.finalValue, 600, 1e-9);
+
+  // At a price of 3 the units do not add up to an exact number: rounding alone is not a loss.
+  const flat = sweep([monthly("a", "2024-01", Array(14).fill(3))], 12);
+  const [s] = flat.stats;
+  assert.strictEqual(flat.windows.length, 3);
+  for (const w of flat.windows) assertClose(w.assets[0].multiple, 1, 1e-12);
+  assert.deepStrictEqual([s.below, s.best.windows.length, s.worst.windows.length], [0, 3, 3]);
+  assert.deepStrictEqual(s.bands, [0, 0, 0, 3, 0, 0, 0, 0, 0, 0], "1× belongs to 1× to 1.25×");
+});
+
+test("Start dates: only windows every asset has prices for, the rest named and never filled", () => {
+  const a = monthly("a", "2024-01", [10, 10, 10, 20, 20, 40]); // Jan to Jun
+  const b = monthly("b", "2024-03", [5, 10, 5]); // Mar to May
+  const r = sweep([a, b], 2);
+  assert.deepStrictEqual(windowsOf(r), ["2024-03..2024-04", "2024-04..2024-05"], "from the later first price to the earlier last one");
+  assert.deepStrictEqual(sweptValues(r, 0).map((w) => w[2]), [300, 200]);
+  assert.deepStrictEqual(sweptValues(r, 1).map((w) => w[2]), [300, 150]);
+  assert.deepStrictEqual(r.omitted.map((w) => [w.from, w.to, w.missing]), [
+    ["2024-01", "2024-02", ["b"]], ["2024-02", "2024-03", ["b"]], ["2024-05", "2024-06", ["b"]]
+  ]);
+  assert.deepStrictEqual(r.shared, { from: "2024-03", to: "2024-05", months: 3 });
+  // Both sides can be the short one, and no window starts before or ends after every price.
+  const both = sweep([monthly("a", "2024-01", [1, 1, 1, 1]), monthly("b", "2024-03", [1, 1, 1, 1])], 2);
+  assert.deepStrictEqual(windowsOf(both), ["2024-03..2024-04"]);
+  assert.deepStrictEqual(both.omitted.map((w) => [w.from, w.missing]), [["2024-01", ["b"]], ["2024-02", ["b"]], ["2024-04", ["a"]], ["2024-05", ["a"]]]);
+  // A hole in a series is refused, not bridged.
+  const holed = { id: "a", prices: [["2024-01", 1], ["2024-02", 1], ["2024-04", 1]] };
+  assert(/Gaps are not filled in/.test(sweep([holed], 2).error));
+});
+
+test("Start dates: unsupported durations and bad input are refused; the same input gives the same result", () => {
+  const a = monthly("a", "2024-01", [10, 20, 10, 40]);
+  for (const months of [1, 0, -2, 2.5, NaN, Infinity, "2", undefined]) assert.strictEqual(sweep([a], months).ok, false, String(months));
+  const long = sweep([a], 5);
+  assert(!long.ok && /they share 4/.test(long.error) && long.shared.length === 4);
+  assert.strictEqual(sweep([a, monthly("b", "2024-03", [1, 1, 1])], 3).ok, false, "two shared months cannot hold three");
+  assert.strictEqual(sweep([a, monthly("b", "2025-01", [1, 1, 1])], 2).ok, false, "no shared month at all");
+  for (const amount of [0, -1, NaN, "100"]) assert.strictEqual(compareEngine.sweepStarts([a], { amount, months: 2 }).ok, false, String(amount));
+  assert.strictEqual(compareEngine.sweepStarts([], { amount: 1, months: 2 }).ok, false);
+  const before = JSON.stringify(a);
+  assert.deepStrictEqual(sweep([a], 2), sweep([a], 2));
+  assert.strictEqual(JSON.stringify(a), before, "the dataset is not touched");
+});
+
+test("Start dates: every window of the real data equals Compare's own calculation, with the same money in each", () => {
+  const data = loadCompareData();
+  for (const [ids, longest] of [[["btc", "eth", "sol", "sp500"], 68], [["btc", "sp500"], 72], [["sol"], 68], [["sp500"], 72]]) {
+    const datasets = ids.map((id) => data[id]);
+    // Compare needs two assets, so a single one is checked next to another that covers its months.
+    const pair = ids.length > 1 ? datasets : [datasets[0], data[ids[0] === "btc" ? "eth" : "btc"]];
+    for (let months = 2; months <= longest; months++) {
+      const r = sweep(datasets, months, 33.33);
+      assert(r.ok, `${ids} ${months}`);
+      assert.strictEqual(r.windows.length, longest - months + 1, `${ids} ${months}: every start month`);
+      for (const w of r.windows) {
+        const same = compareEngine.compareAssets(pair, { amount: 33.33, cadence: "monthly", from: w.from, to: w.to, minMonths: 2 });
+        assert.deepStrictEqual([same.from, same.to, same.buys, same.contributed], [w.from, w.to, months, r.contributed], `${ids} ${w.from} ${months}`);
+        for (const asset of w.assets) {
+          const full = same.assets.find((x) => x.id === asset.id);
+          assert.deepStrictEqual([asset.finalValue, asset.multiple], [full.finalValue, full.multiple], `${ids} ${asset.id} ${w.from} ${months}`);
+        }
+      }
+    }
+    assert.strictEqual(sweep(datasets, longest + 1).ok, false, `${ids}: longer than the data`);
+  }
+});
+
+test("Start dates view: 12 months across the four assets, pinned from the monthly data", () => {
+  const { Compare, data } = loadDemoCompare();
+  const { view, result } = Compare.startsDemoView(data, Compare.STARTS_DEFAULT_FORM);
+  assert.strictEqual(view.count, "57 windows of 12 months");
+  assert.strictEqual(view.plan, "$100 a month into each · 12 buys · $1,200 put in per asset, the same in every window");
+  assert.strictEqual(view.coverage, "One start every month from May 2020 to Jan 2025. The oldest window is May 2020 – Apr 2021, the newest Jan 2025 – Dec 2025.");
+  assert.deepStrictEqual(plain(view.omitted), ["4 windows left out (starting Jan 2020 to Apr 2020): SOL has no price for every month of them, so no asset is shown there."]);
+  const outcome = (o) => [o.multiple, o.value, o.label];
+  assert.deepStrictEqual(plain(view.rows.map((r) => [r.label, outcome(r.best), [r.median.multiple, r.median.value], outcome(r.worst), r.below])), [
+    ["BTC", ["3.68×", "$4,414", "May 2020 – Apr 2021"], ["1.27×", "$1,521"], ["0.56×", "$675", "Aug 2021 – Jul 2022"], "15 of 57 windows ended below the money put in."],
+    ["ETH", ["5.86×", "$7,038", "Jun 2020 – May 2021"], ["1.12×", "$1,342"], ["0.50×", "$601", "Jul 2021 – Jun 2022"], "17 of 57 windows ended below the money put in."],
+    ["SOL", ["27.72×", "$33,267", "Oct 2020 – Sep 2021"], ["1.33×", "$1,593"], ["0.34×", "$413", "Jan 2022 – Dec 2022"], "20 of 57 windows ended below the money put in."],
+    ["S&P 500", ["1.18×", "$1,421", "May 2020 – Apr 2021"], ["1.09×", "$1,304"], ["0.89×", "$1,064", "Nov 2021 – Oct 2022"], "13 of 57 windows ended below the money put in."]
+  ]);
+  assert.deepStrictEqual(plain(view.rows[0].median).note, "The middle of the 57 results: a statistic, so it has no dates");
+  assert(!("href" in view.rows[0].median) && !("label" in view.rows[0].median), "the median is not a window");
+  assert.strictEqual(view.bands.reduce((n, band) => n + band.cells[0].count, 0), 57, "every window is in one range");
+  assert.strictEqual(result.separate, 5);
+  assert.strictEqual(view.credit, "Coin Metrics, Inc. (BTC, ETH, SOL; CC BY-NC 4.0). Robert Shiller, via DataHub (S&P 500; ODC-PDDL-1.0)");
+  assert.deepStrictEqual(plain(view.sources.map((s) => s.license)), ["CC BY-NC 4.0", "CC BY-NC 4.0", "CC BY-NC 4.0", "ODC-PDDL-1.0"]);
+
+  // BTC alone has four more windows, so its best start differs.
+  const btc = Compare.startsDemoView(data, { ...Compare.STARTS_DEFAULT_FORM, assets: ["btc"] }).view;
+  assert.deepStrictEqual([btc.count, ...outcome(btc.rows[0].best), btc.rows[0].median.value, btc.rows[0].worst.value, btc.omitted.length],
+    ["61 windows of 12 months", "4.09×", "$4,911", "Apr 2020 – Mar 2021", "$1,552", "$675", 0]);
+  assert.strictEqual(Compare.startsDemoView(data, Compare.STARTS_DEFAULT_FORM).view.notes.join(), view.notes.join(), "repeatable");
+});
+
+test("Start dates view: each window's link opens Compare on the same figures", () => {
+  const { Compare, data } = loadDemoCompare();
+  const forms = [
+    {}, { months: "36", amount: "33.33" }, { months: "68" }, { assets: ["btc"] }, { assets: ["sol"], months: "24" },
+    { assets: ["sp500"], amount: "1.125" }, { assets: ["eth", "sp500"], months: "2", amount: "1000.5" }
+  ];
+  for (const extra of forms) {
+    // "1.125" reads as unclear in the form, so it is typed with a fourth decimal there.
+    const form = { ...Compare.STARTS_DEFAULT_FORM, ...extra, ...(extra.amount === "1.125" ? { amount: "1.1250" } : {}) };
+    const r = Compare.startsDemoView(data, form);
+    assert(r.ok, JSON.stringify([extra, r.errors]));
+    r.view.windows.forEach((w, i) => {
+      const shared = Compare.compareFromHash(w.href, data);
+      assert(shared, `Compare accepts ${w.href}`);
+      assert.deepStrictEqual([shared.window, shared.cadence, shared.from, shared.to], ["range", "monthly", w.from, w.to]);
+      const opened = Compare.compareDemoView(data, shared);
+      assert.deepStrictEqual([opened.result.from, opened.result.to, opened.result.buys], [w.from, w.to, r.values.months]);
+      w.values.forEach((value, k) => {
+        const row = opened.view.rows.find((x) => x.id === value.id);
+        assert.deepStrictEqual([row.multiple, row.finalValue], [value.multiple, value.value], `${w.href} ${value.id}`);
+        assert.strictEqual(opened.result.assets.find((x) => x.id === value.id).finalValue, r.result.windows[i].assets[k].finalValue);
+      });
+    });
+  }
+  // One asset needs company in Compare; the page says which. Two or more open as picked.
+  const one = (id) => Compare.startsDemoView(data, { ...Compare.STARTS_DEFAULT_FORM, assets: [id] }).view.windows[0];
+  assert.deepStrictEqual([one("btc").companion, one("eth").companion, one("sol").companion, one("sp500").companion], ["ETH", "BTC", "BTC", "BTC"]);
+  assert(one("btc").href.includes("&assets=btc,eth&") && one("sp500").href.includes("&assets=btc,sp500&"));
+  assert.strictEqual(Compare.startsDemoView(data, Compare.STARTS_DEFAULT_FORM).view.windows[0].companion, null);
+  // With no other asset to put next to it, there is no link rather than a wrong one.
+  const only = require("./src/compare/demo").startsDemoView({ btc: data.btc }, { assets: ["btc"], amount: "100", months: "12" });
+  assert.deepStrictEqual([only.view.windows[0].href, only.view.rows[0].best.href], [null, null]);
+});
+
+test("Start dates view: clear errors for assets, amount and unsupported durations", () => {
+  const { Compare, data } = loadDemoCompare();
+  const errors = (extra) => plain(Compare.startsDemoView(data, { ...Compare.STARTS_DEFAULT_FORM, ...extra }).errors || {});
+  assert.deepStrictEqual(errors({ assets: [] }), { assets: "Pick at least one asset." });
+  assert.deepStrictEqual(errors({ assets: ["doge", "__proto__"] }), { assets: "Pick at least one asset." });
+  assert.deepStrictEqual(errors({ amount: "0" }), { amount: "Use an amount from 1 to 1000000." });
+  assert(errors({ amount: "1,5,0" }).amount);
+  assert.deepStrictEqual(errors({ months: "70" }), { months: "Use whole months from 2 to 68: the prices for BTC, ETH, SOL and S&P 500 cover 68 months (May 2020 – Dec 2025). To hold 70 months, leave out SOL." });
+  assert.deepStrictEqual(errors({ months: "73", assets: ["btc"] }), { months: "Use whole months from 2 to 72: the prices for BTC cover 72 months (Jan 2020 – Dec 2025)." });
+  for (const months of ["", "1", "0", "-12", "2.5", "twelve", "1e3", "999999"]) assert(errors({ months }).months, months);
+  assert.strictEqual(errors({ months: "70", assets: ["btc", "eth", "sp500"] }).months, undefined);
+  // The limits themselves work: 2 months, and every month there is.
+  for (const [months, count] of [["2", "67 windows of 2 months"], ["68", "1 window of 68 months"]]) {
+    assert.strictEqual(Compare.startsDemoView(data, { ...Compare.STARTS_DEFAULT_FORM, months }).view.count, count);
+  }
+  const one = Compare.startsDemoView(data, { ...Compare.STARTS_DEFAULT_FORM, months: "68" }).view;
+  assert(/no other start dates/.test(one.coverage) && /in the only window/.test(one.rows[0].range));
+  assert.deepStrictEqual(plain(Compare.startsDemoView(data, { ...Compare.STARTS_DEFAULT_FORM, assets: ["btc", "eth"], amount: "33.33" }).view.invested), "$399.96", "exact contributions, cents and all");
+});
+
+test("Start dates view: says what it measures, and never calls a count of the past a chance", () => {
+  const { Compare, data } = loadDemoCompare();
+  const { view } = Compare.startsDemoView(data, Compare.STARTS_DEFAULT_FORM);
+  const notes = view.notes.join(" ");
+  for (const said of ["Monthly average prices", "Monthly buys only", "$1,200 per asset: 12 buys of $100", "no dividends, fees", "picked with hindsight",
+    "from May 2020 – Dec 2025", "share 11 of their 12 months", "only 5 could fit side by side", "Nothing is filled in or extended", "not advice"]) {
+    assert(notes.includes(said), said);
+  }
+  const html = demoFs.readFileSync("./demo/index.html", "utf8");
+  const page = html.slice(html.indexOf('id="cmp-mode-starts"'), html.indexOf("site-footer"));
+  const text = `${page} ${JSON.stringify(view)}`;
+  assert(!/probabilit|\bchance|\bodds\b|likel|expected return|recommend|you should|forecast/i.test(text), "no probability or advice wording");
+});
+
+test("Start dates chart: every result fits the scale, 1× included, doubling only when they are far apart", () => {
+  const { Compare, data } = loadDemoCompare();
+  const chart = (extra) => Compare.startsDemoView(data, { ...Compare.STARTS_DEFAULT_FORM, ...extra }).view.chart;
+  for (const extra of [{}, { assets: ["btc"] }, { assets: ["sp500"] }, { months: "2" }, { months: "48" }, { months: "68" }, { assets: ["sp500"], months: "72" }]) {
+    const c = chart(extra);
+    const values = c.series.flatMap((s) => s.values);
+    assert(c.min <= Math.min(1, ...values) + 1e-9 && c.max >= Math.max(1, ...values) - 1e-9 && c.max > c.min, JSON.stringify([extra, c.min, c.max]));
+    assert.strictEqual(c.count, c.series[0].values.length);
+    assert(c.yTicks.length >= 2 && c.yTicks.length <= 10, `${c.yTicks.length} lines`);
+  }
+  assert.deepStrictEqual([chart({}).log, chart({ assets: ["btc"] }).log], [true, false]);
+  assert.deepStrictEqual(plain(chart({}).yTicks.map((t) => t.label)), ["0.25×", "0.5×", "1×", "2×", "4×", "8×", "16×", "32×"]);
+});
+
+test("README start-date challenge example matches the monthly data", () => {
+  const { Compare, data } = loadDemoCompare();
+  const readme = demoFs.readFileSync(require.resolve("./README.md"), "utf8");
+  const section = readme.split("#### Historical Start-Date Challenge")[1].split(/^####/m)[0];
+  const { view, result } = Compare.startsDemoView(data, Compare.STARTS_DEFAULT_FORM);
+  for (const row of view.rows) {
+    const below = row.below.split(" ended")[0].replace(" windows", "");
+    assert(section.includes(`| ${row.label} | ${row.best.value} (${row.best.label}) | ${row.median.value} | ${row.worst.value} (${row.worst.label}) | ${below} |`), row.label);
+  }
+  for (const words of [view.count.split(" of ")[0], "May 2020 – Apr 2021", "Jan 2025 – Dec 2025", view.invested, `only ${result.separate} of the ${result.windows.length}`]) assert(section.includes(words), words);
+  const btc = Compare.startsDemoView(data, { ...Compare.STARTS_DEFAULT_FORM, assets: ["btc"] }).view;
+  assert(section.includes(`${btc.windows.length} windows`) && section.includes(`(${btc.rows[0].best.label}, ${btc.rows[0].best.value})`));
+});
+
+test("Demo page: Start dates is a third Compare mode, hidden until chosen and labelled historical", () => {
+  const html = demoFs.readFileSync("./demo/index.html", "utf8");
+  const panel = html.slice(html.indexOf('id="panel-compare"'), html.indexOf("site-footer"));
+  assert(/name="cmp-mode" value="starts" autocomplete="off">/.test(panel), "not chosen at first");
+  assert(/<div id="cmp-mode-starts" hidden>/.test(panel));
+  const starts = panel.slice(panel.indexOf('id="cmp-mode-starts"'));
+  assert(/Historical Start-Date Challenge/.test(starts) && /Historical results <span class="muted">· not a prediction<\/span>/.test(starts) && !/Illustrative/.test(starts));
+  assert(/not MIT licensed/.test(starts) && /non-commercial use, with attribution/.test(starts));
+  for (const tag of starts.match(/<(input|select)\b[^>]*>/g)) assert(tag.includes('autocomplete="off"'), tag);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Summary
 // ─────────────────────────────────────────────────────────────────────────────
 

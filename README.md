@@ -166,6 +166,37 @@ npm run compare -- --window bear --svg card.svg --csv summary.csv
 
 You can also open `demo/dist/index.html` directly (PNG export needs http(s); from a file the SVG download still works). Coach and Simulator use the bot's own calculations, and the charts are drawn in the browser: `scripts/build-demo.js` bundles `src/coach/core.js`, `src/sim/demo.js`, `src/replay/demo.js`, `src/compare/demo.js` and the `src/` modules they need, never `index.js` or Telegraf. It also writes `replay-data.js` and `compare-data.js` from `data/replay/` and the downloadable replay chart. For exact inputs and expected outputs across Simulator, Replay and Compare, see [Reproducible demo scenarios](docs/demo-scenarios.md).
 
+#### Historical Start-Date Challenge
+
+In **Compare**, switch to **Start dates** to see how much a historical DCA result depends on the month you started. Pick 1 to 4 of BTC, ETH, SOL and the S&P 500, a monthly buy and a holding period (12, 24, 36, 48 or 60 months, or any other whole number from 2 up to what the data covers). The same plan then runs from every start month that leaves a full window.
+
+The page opens on $100 a month held for 12 months, all four assets: 57 windows, from May 2020 – Apr 2021 to Jan 2025 – Dec 2025, with $1,200 put into each asset in each window.
+
+| Historical, $1,200 put in | Best | Median | Worst | Windows below money put in |
+| --- | --- | --- | --- | --- |
+| BTC | $4,414 (May 2020 – Apr 2021) | $1,521 | $675 (Aug 2021 – Jul 2022) | 15 of 57 |
+| ETH | $7,038 (Jun 2020 – May 2021) | $1,342 | $601 (Jul 2021 – Jun 2022) | 17 of 57 |
+| SOL | $33,267 (Oct 2020 – Sep 2021) | $1,593 | $413 (Jan 2022 – Dec 2022) | 20 of 57 |
+| S&P 500 | $1,421 (May 2020 – Apr 2021) | $1,304 | $1,064 (Nov 2021 – Oct 2022) | 13 of 57 |
+
+**Method**
+
+- **Same windows for every asset.** A window counts only when every chosen asset has a price for each of its months; the others are listed as left out (here the four starting Jan–Apr 2020, before SOL's data). No price is filled in or extrapolated. BTC on its own therefore has 61 windows and a different best start (Apr 2020 – Mar 2021, $4,911).
+- **Same money in every window.** One buy a month at that month's average price, and the value at the end uses the last month's average. Each window is the same calculation as Compare's custom dates with monthly buys. Weekly buys are not offered: with one buy every Monday, a window would put in more or less depending on its start.
+- **Best, median, worst.** Tied windows are counted and the oldest is shown. The median is the middle result (halfway between the two middle ones for an even count): a statistic, with no dates of its own.
+- **Spread.** A chart of ending value ÷ money put in by start month (on a doubling scale when the results are more than 8× apart) and a count of windows in fixed ranges.
+- **Open in Compare.** Best, worst and any window picked on the chart open as that exact custom-date comparison. Compare needs two assets, so for a single asset another is added and named; the chosen asset's figures are the same. Back returns to the challenge.
+
+**Limitations**
+
+- Monthly averages, price only: no dividends, fees, spreads, taxes or currency conversion. Nobody could count on trading at these prices.
+- The data starts in Jan 2020 (SOL: May 2020) and ends in Dec 2025, so nothing earlier, 2008 included, is tested.
+- The four assets were picked with hindsight: assets that collapsed or vanished are not offered.
+- Neighboring windows overlap. With 12 months they share 11, and only 5 of the 57 could fit side by side without sharing a month.
+- The counts describe past windows only. They are not probabilities, forecasts or advice.
+
+Prices: [Coin Metrics Community Data](https://github.com/coinmetrics/data) (BTC, ETH, SOL; CC BY-NC 4.0, non-commercial) and Robert Shiller's S&P 500 series via [DataHub](https://github.com/datasets/s-and-p-500) (ODC-PDDL-1.0). See [data/replay/README.md](data/replay/README.md).
+
 #### Compare two contribution plans
 
 In **Compare**, switch to **Contribution plans** to see what a different regular amount changes. Plan A and plan B share the cadence, years, assumed return, fee, currency label and crash; only the contribution differs. The example is $100 against $150 a week with the Base assumptions (10 years, 7% a year, a 30% crash in year 3):

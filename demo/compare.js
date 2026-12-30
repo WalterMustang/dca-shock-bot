@@ -175,9 +175,12 @@
     setText("cmp-method", v.custom
       ? "Illustrative price paths, not data. Every asset grows at the rate you set. At the crash each one falls, then recovers, over the same number of months and as far as it did after its 2021 high, measured on the data below. ETH and SOL were still below their 2021 highs in December 2025, so their recovery stops short of the old high here too."
       : "Every asset uses the same rule: the average of its daily prices in each month, because the S&P 500 data is published that way. Weekly means one buy for every Monday in the month, at that month's average. The lump sum buys at the first month's average. Real purchases happen at other prices.");
-    var dl = el("cmp-sources");
+    sourceList(el("cmp-sources"), v.sources);
+  }
+
+  function sourceList(dl, sources) {
     dl.replaceChildren();
-    v.sources.forEach(function (s) {
+    sources.forEach(function (s) {
       make("dt", "", s.assets, dl);
       var dd = make("dd", "", "", dl);
       link(s.name, s.url, dd);
@@ -345,6 +348,8 @@
   window.addEventListener("hashchange", function () { openLink(false); });
   fillForm(Compare.DEFAULT_FORM);
   openLink(true);
+  // The Start dates mode below builds its page with the same helpers.
+  window.DcaCompareUi = { make: make, choice: choice, svg: svg, link: link, sourceList: sourceList };
 })();
 
 // Contribution plans, the Compare tab's other mode: the same plan with two regular contributions.
@@ -371,12 +376,13 @@
     modes.forEach(function (i) { i.checked = i.value === mode; });
     el("cmp-mode-assets").hidden = mode !== "assets";
     el("cmp-mode-plans").hidden = mode !== "plans";
+    el("cmp-mode-starts").hidden = mode !== "starts";
   }
   modes.forEach(function (input) {
     input.addEventListener("change", function () {
       showMode(input.value);
       // The address must not describe a comparison that is no longer on screen.
-      if (input.value === "plans" && /^#compare=/.test(location.hash)) {
+      if (input.value !== "assets" && /^#compare=/.test(location.hash)) {
         try { history.replaceState(null, "", "#compare"); } catch (e) { /* file:// in some browsers */ }
       }
     });
@@ -495,5 +501,274 @@
   start.currency = window.DcaCoach.DEFAULTS.currency;
   showMode("assets");
   fill(start);
+  render();
+})();
+
+// Start dates, the Compare tab's third mode: the same monthly plan started in every month the
+// prices allow. All numbers come from DcaCompare.startsDemoView (src/compare/demo.js). Nothing is
+// stored or sent. A window opens through an ordinary comparison link, so the asset comparison
+// shows it with its own calculation.
+(function () {
+  "use strict";
+
+  var Compare = window.DcaCompare;
+  var data = window.DcaCompareData;
+  var Ui = window.DcaCompareUi;
+  var make = Ui.make;
+  var svg = Ui.svg;
+  var form = document.getElementById("starts-form");
+  var back = document.getElementById("cmp-back-starts");
+  var mode = document.querySelector('input[name="cmp-mode"][value="starts"]');
+  var view = null;
+  // The window the chart points at, by its start month, kept while the plan is edited.
+  var selected = "";
+  // Set while a window opened from here is on screen, so Back returns to this mode.
+  var openedAt = null;
+
+  function el(id) { return document.getElementById(id); }
+  function setText(id, text) { el(id).textContent = text; }
+  function key(id, parent) { make("span", "key key-" + id, "", parent).setAttribute("aria-hidden", "true"); }
+
+  // ── Form ───────────────────────────────────────────────────────────────────
+  var assetInputs = Compare.ASSET_IDS.map(function (id) {
+    var input = Ui.choice("checkbox", "starts-asset", id, data[id].label, "", el("starts-assets"));
+    input.autocomplete = "off";
+    input.checked = Compare.STARTS_DEFAULT_FORM.assets.indexOf(id) >= 0;
+    input.parentNode.querySelector(".choice-box").classList.add("asset-" + id);
+    return input;
+  });
+  var durations = Compare.STARTS_DURATIONS.map(function (months) {
+    var button = make("button", "preset", months + " mo", el("starts-durations"));
+    button.type = "button";
+    button.setAttribute("aria-label", "Hold for " + months + " months");
+    button.addEventListener("click", function () {
+      el("starts-months").value = String(months);
+      render();
+    });
+    return button;
+  });
+  el("starts-amount").value = Compare.STARTS_DEFAULT_FORM.amount;
+  el("starts-months").value = Compare.STARTS_DEFAULT_FORM.months;
+
+  // ── Results ────────────────────────────────────────────────────────────────
+  function render() {
+    var months = el("starts-months").value;
+    durations.forEach(function (button, i) {
+      button.setAttribute("aria-pressed", months.trim() === String(Compare.STARTS_DURATIONS[i]) ? "true" : "false");
+    });
+    var r = Compare.startsDemoView(data, {
+      assets: assetInputs.filter(function (i) { return i.checked; }).map(function (i) { return i.value; }),
+      amount: el("starts-amount").value,
+      months: months
+    });
+    ["assets", "amount", "months"].forEach(function (field) {
+      var error = r.ok ? "" : (r.errors[field] || "");
+      setText("starts-" + field + "-error", error);
+      if (field !== "assets") el("starts-" + field).setAttribute("aria-invalid", error ? "true" : "false");
+    });
+    el("starts-output").hidden = !r.ok;
+    el("starts-invalid").hidden = r.ok;
+    view = r.ok ? r.view : null;
+    if (!view) { setText("starts-credit", ""); return; }
+
+    setText("starts-count", view.count);
+    setText("starts-title", view.title);
+    setText("starts-plan", view.plan + ".");
+    setText("starts-coverage", view.coverage);
+    var omitted = el("starts-omitted");
+    omitted.replaceChildren();
+    view.omitted.forEach(function (text) { make("p", "cmp-notice", text, omitted); });
+    renderRows(view);
+    drawChart(view);
+    renderBands(view);
+    var notes = el("starts-notes");
+    notes.replaceChildren();
+    view.notes.forEach(function (text) { make("li", "", text, notes); });
+    Ui.sourceList(el("starts-sources"), view.sources);
+    setText("starts-credit", "Prices: " + view.credit + ". Monthly averages.");
+  }
+
+  /** "Compare needs two assets…", for the links of a one-asset sweep. */
+  function companionNote(companion, chosen) {
+    return companion ? "Compare needs two assets, so it shows " + companion + " next to " + chosen + ". " + chosen + "'s figures are the same there." : "";
+  }
+
+  function renderRows(v) {
+    var box = el("starts-rows");
+    box.replaceChildren();
+    v.rows.forEach(function (row) {
+      var card = make("article", "card starts-card", "", box);
+      var heading = make("h3", "share-title", "", card);
+      key(row.id, heading);
+      make("span", "", row.label, heading);
+      make("p", "", row.range, card);
+      var list = make("dl", "starts-stats", "", card);
+      [["Best", row.best], ["Median", row.median], ["Worst", row.worst]].forEach(function (line) {
+        var result = line[1];
+        var group = make("div", "", "", list);
+        make("dt", "", line[0], group);
+        var dd = make("dd", "", "", group);
+        make("strong", "", result.multiple, dd);
+        make("span", "", " " + result.value, dd);
+        if (result.href) Ui.link(result.label + " ›", result.href, dd);
+        else if (result.label) make("span", "cell-detail", result.label, dd);
+        if (result.note || result.more) make("span", "cell-detail", result.note || result.more, dd);
+      });
+      make("p", "hint", row.below, card);
+      var note = companionNote(row.best.companion || row.worst.companion, row.label);
+      if (note) make("p", "hint", note, card);
+    });
+  }
+
+  function renderBands(v) {
+    setText("starts-band-caption", v.bandCaption);
+    var head = el("starts-band-head");
+    head.replaceChildren();
+    var top = make("tr", "", "", head);
+    make("td", "", "", top);
+    v.rows.forEach(function (row) {
+      var th = make("th", "", "", top);
+      th.scope = "col";
+      key(row.id, th);
+      make("span", "", row.label, th);
+    });
+    var body = el("starts-band-body");
+    body.replaceChildren();
+    v.bands.forEach(function (band) {
+      var tr = make("tr", "", "", body);
+      make("th", "", band.label, tr).scope = "row";
+      band.cells.forEach(function (cell) {
+        var td = make("td", "", String(cell.count), tr);
+        var bar = svg("svg", { class: "band-bar", "aria-hidden": "true" }, td);
+        svg("rect", { x: 0, y: 0, width: "100%", height: "100%", class: "band-track" }, bar);
+        svg("rect", { x: 0, y: 0, width: cell.share * 100 + "%", height: "100%", class: "dot-" + cell.id }, bar);
+      });
+    });
+  }
+
+  // ── Chart: each window's result at its start month ─────────────────────────
+  var show = null;
+
+  function drawChart(v) {
+    var c = v.chart;
+    setText("starts-chart-caption", c.caption);
+    var box = el("starts-chart");
+    box.replaceChildren();
+    var W = 360, H = 240, L = 44, R = 56, T = 10, B = 26;
+    var scale = c.log ? Math.log2 : function (value) { return value; };
+    var x = function (i) { return c.count === 1 ? (L + W - R) / 2 : L + (i / (c.count - 1)) * (W - L - R); };
+    var y = function (value) { return T + (1 - (scale(value) - scale(c.min)) / (scale(c.max) - scale(c.min))) * (H - T - B); };
+    var root = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", class: "chart-svg" });
+    svg("title", {}, root, v.title + ": " + c.caption + ". " + v.rows.map(function (r) {
+      return r.label + " from " + r.worst.multiple + " to " + r.best.multiple;
+    }).join("; ") + ".");
+    c.yTicks.forEach(function (t) {
+      svg("line", { x1: L, x2: W - R, y1: y(t.value), y2: y(t.value), class: t.value === 1 ? "grid zero" : "grid" }, root);
+      svg("text", { x: L - 6, y: y(t.value) + 4, class: "axis", "text-anchor": "end" }, root, t.label);
+    });
+    // The money put in, also when no tick falls on it.
+    if (!c.yTicks.some(function (t) { return t.value === 1; })) {
+      svg("line", { x1: L, x2: W - R, y1: y(1), y2: y(1), class: "grid zero" }, root);
+    }
+    c.xTicks.forEach(function (t) {
+      svg("text", { x: x(t.index), y: H - 8, class: "axis", "text-anchor": t.index === 0 && c.count > 1 ? "start" : "middle" }, root, t.label);
+    });
+    c.series.forEach(function (s) {
+      if (c.count === 1) svg("circle", { cx: x(0), cy: y(s.values[0]), r: 3.5, class: "dot dot-" + s.id }, root);
+      else svg("polyline", { points: s.values.map(function (value, i) { return x(i).toFixed(1) + "," + y(value).toFixed(1); }).join(" "), class: "series cmp-line line-" + s.id, fill: "none" }, root);
+    });
+    var ends = Compare.spreadLabels(c.series.map(function (s) { return y(s.values[s.values.length - 1]); }), 13, T + 4, H - B - 2);
+    c.series.forEach(function (s, i) {
+      svg("text", { x: x(c.count - 1) + 5, y: ends[i] + 4, class: "axis end-label" }, root, s.label);
+    });
+    var hair = svg("line", { x1: 0, x2: 0, y1: T, y2: H - B, class: "crosshair" }, root);
+    var dots = c.series.map(function (s) { return svg("circle", { r: 3.5, class: "dot dot-" + s.id }, root); });
+    box.appendChild(root);
+
+    var select = el("starts-window");
+    select.replaceChildren();
+    v.windows.forEach(function (w) { make("option", "", w.label, select).value = w.from; });
+
+    show = function (i) {
+      i = Math.max(0, Math.min(c.count - 1, i));
+      var w = v.windows[i];
+      selected = w.from;
+      select.value = w.from;
+      hair.setAttribute("x1", x(i));
+      hair.setAttribute("x2", x(i));
+      dots.forEach(function (d, k) { d.setAttribute("cx", x(i)); d.setAttribute("cy", y(c.series[k].values[i])); });
+      var out = el("starts-readout");
+      out.replaceChildren();
+      make("p", "", w.label, out);
+      var ul = make("ul", "", "", out);
+      w.values.forEach(function (value) {
+        var li = make("li", "", "", ul);
+        key(value.id, li);
+        make("strong", "", value.multiple, li);
+        make("span", "muted", value.label + " " + value.value, li);
+      });
+      var open = el("starts-open");
+      open.hidden = !w.href;
+      if (w.href) open.setAttribute("href", w.href);
+      open.textContent = "Open " + w.label + " in Compare";
+      setText("starts-open-note", companionNote(w.companion, v.rows[0].label));
+    };
+    // The same window as before when the new plan still has it, else the newest.
+    var index = v.windows.map(function (w) { return w.from; }).indexOf(selected);
+    show(index < 0 ? c.count - 1 : index);
+    root.addEventListener("pointermove", pick);
+    root.addEventListener("pointerdown", pick);
+    function pick(event) {
+      var rect = root.getBoundingClientRect();
+      var px = ((event.clientX - rect.left) / rect.width) * W;
+      var i = c.count === 1 ? 0 : Math.round(((px - L) / (W - L - R)) * (c.count - 1));
+      show(i);
+    }
+  }
+
+  el("starts-window").addEventListener("change", function () {
+    if (show) show(el("starts-window").selectedIndex);
+  });
+  el("starts-chart").addEventListener("keydown", function (event) {
+    var step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step || !show) return;
+    event.preventDefault();
+    show(el("starts-window").selectedIndex + step);
+  });
+
+  // "input" also covers checkboxes.
+  form.addEventListener("input", render);
+  form.addEventListener("submit", function (event) { event.preventDefault(); });
+
+  // ── Into the asset comparison and back ─────────────────────────────────────
+  el("cmp-mode-starts").addEventListener("click", function (event) {
+    var link = event.target.closest('a[href^="#compare="]');
+    // A new tab or window keeps this page as it is.
+    if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey) openedAt = window.scrollY;
+  });
+  function forget() {
+    openedAt = null;
+    back.hidden = true;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="cmp-mode"]'), function (input) {
+    input.addEventListener("change", forget);
+  });
+  // Runs after the handlers above, which have filled and shown the comparison by now.
+  window.addEventListener("hashchange", function () {
+    if (openedAt === null || !/^#compare=/.test(location.hash)) return;
+    back.hidden = false;
+    el("panel-compare").scrollIntoView();
+    back.focus({ preventScroll: true });
+  });
+  window.addEventListener("popstate", function () {
+    if (openedAt === null || back.hidden || /^#compare=/.test(location.hash)) return;
+    var y = openedAt;
+    mode.checked = true;
+    mode.dispatchEvent(new Event("change"));
+    // After the browser's own scroll restoring.
+    setTimeout(function () { window.scrollTo(0, y); }, 0);
+  });
+  back.addEventListener("click", function () { window.history.back(); });
+
   render();
 })();
