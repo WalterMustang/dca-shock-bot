@@ -3144,6 +3144,10 @@ test("What if: weekly is for BTC only", () => {
     assert.strictEqual(whatIf.whatIfFromHash(`#replay=whatif&asset=${asset}&amount=100&freq=weekly&from=2022-01`, data), null);
   }
   assert(whatIf.whatIfView(data, { asset: "btc", amount: "100", freq: "weekly", from: "2022-01" }).ok);
+  // A fork that removed the weekly file gets a message, not a crash, and monthly buys still work.
+  data.weekly = { datasets: {}, examples: [] };
+  assert(/no weekly prices/.test(whatIf.whatIfView(data, whatIf.WHATIF_DEFAULT_FORM).errors.freq));
+  assert(whatIf.whatIfView(data, ETH_FORM).ok);
 });
 
 test("What if: clear messages for the start month and the amount", () => {

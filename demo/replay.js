@@ -12,6 +12,8 @@
   var chartUrl = null;
   // Counts copies and edits, so a slow clipboard answer is ignored once the visitor has moved on.
   var copyTurn = 0;
+  // True while the form is as a link left it: going from there to plain #replay restores the example.
+  var fromLink = false;
 
   function el(id) { return document.getElementById(id); }
   function setText(id, text) { el(id).textContent = text; }
@@ -171,6 +173,7 @@
   });
 
   function edited() {
+    fromLink = false;
     clearNotes();
     el("replay-link-problem").hidden = true;
     // The address must not describe a calculation that is no longer on screen.
@@ -191,7 +194,9 @@
 
   function openLink(initial) {
     var isLink = /^#replay=/.test(location.hash);
-    if (!isLink && !initial) return;
+    // Plain #replay is the example, but never drops values the visitor typed.
+    if (!isLink && !initial && !(fromLink && location.hash === "#replay")) return;
+    fromLink = isLink;
     var shared = Replay.whatIfFromHash(location.hash, data);
     fillForm(shared || Replay.WHATIF_DEFAULT_FORM);
     clearNotes();

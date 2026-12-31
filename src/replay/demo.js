@@ -193,6 +193,7 @@ function readWhatIf(data, form) {
   if (!ASSET_IDS.includes(asset)) errors.asset = "Pick an asset from the list.";
   else if (freq !== "weekly" && freq !== "monthly") errors.freq = "Pick weekly or monthly.";
   else if (freq === "weekly" && !hasOwn(WEEKLY_DATASETS, asset)) errors.freq = "Weekly prices are available for BTC only. Pick monthly.";
+  else if (freq === "weekly" && !hasOwn(data.weekly.datasets, WEEKLY_DATASETS[asset])) errors.freq = "This copy has no weekly prices. Pick monthly.";
   else {
     dataset = freq === "weekly" ? data.weekly.datasets[WEEKLY_DATASETS[asset]] : data.monthly[asset];
     const error = startError(from, dataset, data.monthly[asset].label, freq);
