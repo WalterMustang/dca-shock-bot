@@ -2,7 +2,10 @@
 // Pure logic, independent of any dataset (see data/replay/README.md for the format).
 // No Node or Telegram APIs: scripts/build-demo.js bundles it for the browser.
 
+const { compareAssets } = require("../compare/compare");
+
 const DAY_MS = 86400000;
+const MIN_MONTHS = 2; // a one-month plan ends at the price it bought at
 
 function dayNumber(iso) {
   if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return NaN;
@@ -91,4 +94,40 @@ function replayWeekly(dataset, plan) {
   };
 }
 
-module.exports = { checkWeeklySeries, replayWeekly };
+/**
+ * Replay one buy a month from `from` to the dataset's last month, with Compare's own calculation.
+ * compareAssets takes two or more assets, so the same dataset goes in twice and one copy is read.
+ *
+ * @param {{prices:Array<[string, number]>}} dataset From data/replay/monthly/
+ * @param {{amount:number, from:string}} plan `from` is a month the dataset has a price for
+ * @returns {object} The same shape as replayWeekly, with months ("2020-03") as dates
+ */
+function replayMonthly(dataset, plan) {
+  const prices = dataset && Array.isArray(dataset.prices) ? dataset.prices : [];
+  const { amount, from } = plan || {};
+  // compareAssets would move an earlier start to the first price instead of refusing it.
+  const start = prices.findIndex((p) => p[0] === from);
+  if (start < 0) return { ok: false, error: `The dataset has no price for the start month ${from}.` };
+  if (prices.length - start < MIN_MONTHS) return { ok: false, error: `The window needs at least ${MIN_MONTHS} months.` };
+  const r = compareAssets([dataset, dataset], { amount, cadence: "monthly", from, to: prices[prices.length - 1][0], minMonths: MIN_MONTHS });
+  if (!r.ok) return { ok: false, error: r.error };
+
+  const a = r.assets[0];
+  return {
+    ok: true,
+    from: r.from,
+    to: r.to,
+    buys: r.buys,
+    contributed: a.contributed,
+    units: a.units,
+    endPrice: a.points[a.points.length - 1].price,
+    endingValue: a.finalValue,
+    gain: a.finalValue - a.contributed,
+    gainPct: a.roiPct,
+    averageCost: a.averageCost,
+    priceDrawdown: { pct: a.maxDrawdown.pct, peakDate: a.maxDrawdown.from, troughDate: a.maxDrawdown.to },
+    weeks: a.points.map((p) => ({ date: p.month, price: p.price, contributed: p.contributed, value: p.value }))
+  };
+}
+
+module.exports = { MIN_MONTHS, checkWeeklySeries, replayWeekly, replayMonthly };

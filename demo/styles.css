@@ -460,6 +460,13 @@ code { font-size: 0.95em; }
 .schedule-timing { padding-left: 1.1rem; }
 .schedule-timing li { margin-bottom: 0.3rem; }
 
+/* Replay tab: the calculator */
+#replay-form .segmented { margin-bottom: 0; }
+#replay-from { padding-inline: 0.5rem 0.2rem; } /* "May 2020" fits at 320px */
+.replay-reset { margin-top: 0.85rem; }
+.choice input:disabled + .choice-box, .segmented input:disabled + span { opacity: 0.45; cursor: not-allowed; }
+.stat-grid .big { overflow-wrap: anywhere; }
+
 /* Compare tab: the Start dates mode */
 .cmp-modes { grid-template-columns: repeat(3, auto); }
 .cmp-modes span { padding: 0 0.4rem; text-align: center; line-height: 1.2; }

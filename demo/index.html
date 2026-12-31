@@ -406,20 +406,52 @@
 
     <section class="panel" id="panel-replay" role="tabpanel" aria-labelledby="tab-replay" hidden>
       <div class="intro">
-        <h2 class="panel-title">🕰️ Historical replay</h2>
-        <p>What a fixed weekly buy actually did over a real stretch of past prices. One reproducible example for now.</p>
+        <h2 class="panel-title">🕰️ What if I had DCA'd?</h2>
+        <p>Regular buys of one asset at real past prices, up to the last price we have.</p>
       </div>
+      <p class="cmp-notice" id="replay-link-problem" role="status" hidden></p>
+
+      <form id="replay-form" class="card form" novalidate>
+        <fieldset class="field choices">
+          <legend>Asset</legend>
+          <div class="choice-grid asset-grid" id="replay-assets"></div>
+          <p class="error" id="replay-asset-error" aria-live="polite"></p>
+        </fieldset>
+        <div class="field-pair">
+          <div class="field">
+            <label for="replay-amount">Each buy <span class="unit">USD</span></label>
+            <input id="replay-amount" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="replay-amount-error">
+            <p class="error" id="replay-amount-error" aria-live="polite"></p>
+          </div>
+          <div class="field">
+            <label for="replay-from">Start</label>
+            <select id="replay-from" aria-describedby="replay-from-error"></select>
+            <p class="error" id="replay-from-error" aria-live="polite"></p>
+          </div>
+        </div>
+        <fieldset class="field segmented" aria-describedby="replay-freq-hint">
+          <legend>Frequency</legend>
+          <label><input type="radio" name="replay-freq" value="weekly"><span>Weekly</span></label>
+          <label><input type="radio" name="replay-freq" value="monthly"><span>Monthly</span></label>
+        </fieldset>
+        <p class="hint" id="replay-freq-hint">Weekly prices are available for BTC only.</p>
+        <p class="error" id="replay-freq-error" aria-live="polite"></p>
+        <button type="button" class="button secondary replay-reset" id="replay-reset" hidden>Back to the example</button>
+      </form>
 
       <div id="replay-output">
         <article class="card replay-card">
           <h3 class="replay-title" id="replay-title"></h3>
           <p class="muted" id="replay-subtitle"></p>
           <img class="replay-chart" id="replay-chart" width="1200" height="675" alt="">
-          <div class="downloads">
+          <div class="downloads cmp-share">
             <button type="button" class="button" id="replay-png">Download chart (PNG)</button>
             <a class="button secondary" id="replay-svg" download>SVG</a>
+            <button type="button" class="button secondary" id="replay-copy">🔗 Copy link</button>
+            <input id="replay-link" type="text" readonly aria-label="Link to this calculation" hidden>
           </div>
           <p class="note" id="replay-download-note" aria-live="polite"></p>
+          <p class="hint">The chart and the link show the amount you typed. Nothing is uploaded.</p>
         </article>
 
         <h3 class="section-label">Historical result <span class="muted">· not a prediction</span></h3>
@@ -446,16 +478,16 @@
           </article>
         </div>
 
-        <details class="card exact" open>
+        <details class="card exact">
           <summary>Exact inputs and data source</summary>
           <dl class="facts" id="replay-facts"></dl>
         </details>
       </div>
-      <p class="card invalid" id="replay-error" hidden></p>
+      <p class="card invalid" id="replay-error" hidden>Fix the highlighted value to see the result.</p>
 
       <div class="notes">
-        <p><strong>Historical results, not predictions or financial advice.</strong> Past prices do not tell you future ones. Price only: no fees, spreads, taxes or currency conversion. Each buy uses that day's reference price; real purchases happen at other prices.</p>
-        <p id="replay-license-note">The price data is not MIT licensed: it is Coin Metrics Community Data, licensed CC BY-NC 4.0 (non-commercial use, with attribution).</p>
+        <p><strong>Historical results, not predictions or financial advice.</strong> Past prices do not tell you future ones. Price only: no dividends, fees, spreads, taxes or currency conversion. Weekly buys use that Monday's reference price, monthly buys the month's average price; real purchases happen at other prices.</p>
+        <p id="replay-license-note">The price data is not MIT licensed. BTC, ETH and SOL: Coin Metrics Community Data, CC BY-NC 4.0 (non-commercial use, with attribution). S&amp;P 500: Robert Shiller, via DataHub, ODC-PDDL-1.0.</p>
       </div>
     </section>
 

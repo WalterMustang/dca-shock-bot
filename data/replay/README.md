@@ -1,6 +1,6 @@
 # Historical replay data
 
-Datasets and examples for the demo's **Replay** tab (`/dca-shock-bot/#replay`), and [monthly data](#monthly-data-for-compare) for its **Compare** tab (`#compare`). The replay logic in `src/replay/` reads any dataset in this format, so another asset is a new JSON file plus an entry in `examples.json`; no code change.
+Datasets and examples for the demo's **Replay** tab (`/dca-shock-bot/#replay`), and [monthly data](#monthly-data-for-compare) for its **Compare** tab (`#compare`) and Replay's monthly buys. The replay logic in `src/replay/` reads any dataset in this format. A new JSON file plus an entry in `examples.json` makes the build write that example's chart file; to offer weekly buys of another asset on the page, also add it to `WEEKLY_DATASETS` in `src/replay/demo.js`. The page opens on `WHATIF_DEFAULT_FORM` in the same file.
 
 ## License: not MIT
 
@@ -17,8 +17,8 @@ If you fork this repository for commercial use, remove or replace the Coin Metri
 | File | What it is |
 | --- | --- |
 | `btc-usd.json` | Weekly BTC/USD prices: Coin Metrics daily `PriceUSD` for each Monday (UTC date), 261 weeks, from `csv/btc.csv` at commit `f1a36afb962731c387bb03982758ab0103063da5`. Price only: bitcoin pays no dividends. |
-| `examples.json` | Replay examples shown in the demo: dataset, weekly amount and window. |
-| `monthly/*.json` | Monthly prices for the Compare tab and `npm run compare`. |
+| `examples.json` | Replay examples the build renders as chart files: dataset, weekly amount and window. The BTC one matches the form the Replay tab opens on. |
+| `monthly/*.json` | Monthly prices for the Compare tab, Replay's monthly buys and `npm run compare`. |
 
 ## Rules for a weekly dataset
 

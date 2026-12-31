@@ -5,14 +5,14 @@ DCA Shock Bot shows what a market crash does to a plan of regular contributions 
 ## Two surfaces, one calculation
 
 - **Telegram bot** (`index.js`): `/dca` with an optional `shock`, ETF presets, `/compare`, `/mix`, `/goal` and `/coach`. State is in memory, per user, and stale sessions are cleared. No database.
-- **Browser demo** (`demo/`): Simulator, Coach, Replay and Compare at <https://waltermustang.github.io/dca-shock-bot/>. No account and no server. What a visitor types stays in the browser unless they share a file, a Simulator plan link or a Compare link.
+- **Browser demo** (`demo/`): Simulator, Coach, Replay and Compare at <https://waltermustang.github.io/dca-shock-bot/>. No account and no server. What a visitor types stays in the browser unless they share a file, a Simulator plan link, or a Replay or Compare link.
 
 Simulator and Coach run the bot's own code from `src/`, so the same inputs give the same numbers in both.
 
 ## Illustrative or historical, always labeled
 
 - **Illustrative:** Simulator, Coach, the bot, and Compare's custom shock and contribution plans. A constant assumed return with at most one crash.
-- **Historical:** Replay (weekly BTC/USD), Compare's other windows and its Start dates mode (monthly averages). Fixed past prices, price only. Gaps are errors, never filled in. Counts of past windows are never presented as probabilities.
+- **Historical:** Replay (one asset: weekly BTC/USD, or monthly averages), Compare's other windows and its Start dates mode (monthly averages). Fixed past prices, price only. Gaps are errors, never filled in. Counts of past windows are never presented as probabilities.
 
 Neither is a prediction or financial advice. Every demo tab, the `/dca` caption and Coach say so. USD, EUR and CHF are display labels; nothing is converted.
 
